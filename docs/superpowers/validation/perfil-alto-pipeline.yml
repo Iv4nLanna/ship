@@ -1,0 +1,101 @@
+# Caso de referência — perfil ALTO (Task 6)
+# repo: site estático Node/HTML, 1 commit, sem suíte de teste
+# regressão: degrau 1 (instrumento próprio, node check.js) · estático: degrau 2 (oxlint) + degrau 3 (node --check, gate:false) · comportamento: degrau 2 (Playwright efêmero)
+# gerado por /ship-init em 2026-08-28
+
+stack: site estático (index.html único, JS vanilla, Cloudflare Pages). Playwright 1.62.1 como devDependency.
+interpreter: node   # v22.14.0, resolve no PATH; npm 10.9.2; python 3.11.9 disponível
+
+# mode = project | ephemeral | null.  null exige motivo escrito.
+
+format: null
+  # motivo: nenhum formatter configurado no repo. O site inteiro é um index.html
+  # de 44KB — prettier efêmero reformataria o arquivo todo e afogaria o diff de
+  # lógica. Reprovado de propósito, não por ausência de busca.
+
+lint: { check: "npx --yes oxlint --format=json .", fix: "npx --yes oxlint --fix .", mode: ephemeral }
+  # degrau 2, verificado: saída JSON confirmada, 2 arquivos, 96 regras, 3 warnings
+  # pré-existentes (no-unused-vars x2 em seed.spec.ts, no-eval em check.js:99).
+  # Escopar por linha do diff — os 3 achados atuais são passivo, não seus.
+
+typecheck: { check: "node --check check.js", mode: project, gate: false }
+  # degrau 3 (parser), gate: false de propósito. Não há tsconfig nem tipos; o
+  # único .ts é seed.spec.ts, stub vazio do Playwright. Não existe degrau 1 aqui.
+
+test: { check: "node check.js", mode: project, commit_tests: null }
+  # degrau 1 — instrumento próprio do repo, declarado como "main" no package.json.
+  # Verificado: exit 0, 15 linhas determinísticas (tags balanceadas, var() resolvida,
+  # contraste WCAG, gerador de arte).
+  # `npm test` NÃO serve: é o stub do `npm init`, sai 1 sempre.
+  # Teste de gate novo: `node --test <arquivo>` — node:test é ESTÁVEL no Node 22
+  # (verificado: runner roda limpo, 0 testes encontrados).
+  # commit_tests: null → PENDENTE, pergunta ao dono do repo ainda não respondida.
+
+golden:
+  mode: project
+  record:  "node check.js > .ai/ship/golden/antes.txt 2>&1"
+  replay:  "node check.js > .ai/ship/golden/depois.txt 2>&1"
+  compare: "diff .ai/ship/golden/antes.txt .ai/ship/golden/depois.txt"
+  # verificado: duas execuções seguidas produziram saída byte a byte idêntica.
+  # ATENÇÃO: a saída lista telefone e e-mail pessoais extraídos do index.html.
+  # Não colar essa saída em relatório — citar só o resultado do diff.
+
+coverage: null
+  # motivo: não há suíte para cobrir. check.js é um script de asserções, não
+  # instrumentado. Threshold aqui reprovaria para sempre.
+
+e2e: { check: "npx playwright test --config <scratch>/playwright.config.ts", mode: ephemeral, when: "index.html" }
+  # degrau 2 — Playwright 1.62.1 instalado e chromium presente (verificado).
+  # O projeto NÃO tem E2E: specs/ só tem README.md e seed.spec.ts é stub vazio.
+  # Config e specs ficam no scratch. Nunca rodar `playwright init-agents` aqui.
+
+security: { check: "/security-review", when: "_headers|index.html" }
+  # _headers carrega CSP, HSTS, X-Frame-Options e Permissions-Policy.
+  # Mexeu ali ou no HTML que ele protege, roda.
+
+docs: null
+  # motivo: não há ARCHITECTURE.md nem doc de convenção. specs/README.md é do
+  # Playwright, não do projeto.
+
+conventions:
+  docs: ["specs/README.md"]
+  exemplars: ["check.js"]
+
+app:
+  start: "python -m http.server 8765"   # verificado: HTTP 200, 44753 bytes em /index.html
+  url:   "http://localhost:8765"
+  requires: []
+
+qa:
+  kind: web
+  auth: none
+  storage_state: null   # motivo: não há login
+  seed: null            # motivo: página estática, não depende de dado
+  trace: auto           # auth == none → trace pode ficar ligado
+
+slice_budget:
+  soft: 40              # default: histórico de 1 commit não permite medir mediana deste repo
+  hard: 150
+  counts: production
+
+protected_branches: [main]
+  # única branch remota (origin/main). HEAD está nela agora — o /ship vai exigir
+  # branch nova na fase 0, e está certo.
+
+ignore_dirty:
+  - .claude/
+  - .mcp.json
+  - package.json
+  - package-lock.json
+  - seed.spec.ts
+  - specs/
+  # untracked permanentes, presentes antes do init. Se o /ship não ignorar, ele
+  # trava na fase 0 toda vez. Versioná-los é decisão do dono, não do init.
+
+secrets_never_echo: []
+  # nenhuma credencial versionada (git grep por password/senha/secret/token/
+  # api_key/Bearer: só falso positivo — "de-senha" e "design tokens").
+  # Mas index.html tem telefone e e-mail pessoais: dado pessoal, não credencial.
+  # Vale a mesma regra de não ecoar em relatório.
+
+commit_convention: "frase descritiva em português, sem prefixo convencional (n=1: 'Landing page do projeto freelancer')"

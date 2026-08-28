@@ -188,9 +188,17 @@ Do `--stat`, tire a mediana de linhas e proponha `slice_budget.soft`. O default
 é 40 — mediana da indústria em revisões reais (Android 44, Apache 25, Linux 32).
 Se a mediana deste repo for muito diferente, proponha o número dele e explique.
 
-Arquivo rastreado que aparece modificado e que cada dev edita (perfil de
-publicação, `.user`, caminho local) → `ignore_dirty`. Sem isso o `/ship` trava
-na primeira execução, todo dia.
+Tudo que aparece em `git status --porcelain` e vai continuar aparecendo amanhã
+→ `ignore_dirty`. São dois casos, e os dois travam o `/ship` na fase 0:
+
+```
+ M  rastreado e editado por cada dev   perfil de publicação, .user, caminho local
+ ?? untracked permanente               manifesto/ferramenta que ninguém commitou
+```
+
+Não julgue se *deveria* estar versionado — isso é decisão do dono do repo, não
+do init. Liste o que está lá. Sem isso o `/ship` trava na primeira execução,
+todo dia.
 
 Credencial versionada em claro (`config/*.yaml`, `Web.config`, `.env`
 rastreado) → `secrets_never_echo`.
