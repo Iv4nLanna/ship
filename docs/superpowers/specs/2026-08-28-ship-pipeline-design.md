@@ -1,7 +1,7 @@
 # /ship — pipeline de desenvolvimento com gates verificáveis
 
 Data: 2026-08-28
-Status: spec aprovada para plano de implementação
+Status: spec revisada após auditoria adversarial com pesquisa. Pronta para plano.
 
 ## Objetivo
 
@@ -25,9 +25,6 @@ Termina antes do PR. O PR é manual.
 /ship "objetivo"    todo dia
 ```
 
-Nada mais. Sem flag de tipo, sem modo, sem pergunta de setup no meio do
-trabalho.
-
 `/ship` sem `.ai/pipeline.yml` **para na primeira linha** e manda rodar
 `/ship-init`. Nunca improvisa comandos.
 
@@ -36,54 +33,79 @@ trabalho.
 ```
 ~/.claude/skills/ship/SKILL.md
 ~/.claude/skills/ship-init/SKILL.md
-~/.claude/agents/{planner,investigator,implementer,reviewer,qa-verifier,auditor}.md
+~/.claude/agents/{investigator,planner,implementer,auditor}.md
+~/.claude/agents/playwright-*.md      definições oficiais do Playwright
 ```
 
 Global. A única coisa por repositório é `.ai/pipeline.yml`.
-
-Este repositório (`skill bugfixer`) é a bancada de desenvolvimento; o destino é
-`~/.claude`.
 
 ---
 
 ## Modelo de capacidade
 
-O coração da flexibilidade. O pipeline não conhece stacks — conhece três
-capacidades, cada uma com uma escada de degraus. `/ship-init` desce a escada
-**executando** cada candidato para confirmar, nunca deduzindo.
+O pipeline não conhece stacks — conhece três capacidades, cada uma com uma
+escada de degraus. `/ship-init` desce a escada **executando** cada candidato
+para confirmar, nunca deduzindo.
 
-### Regressão
+### Regressão — dois instrumentos, não um
+
+**Teste dirigido** (do bug ou do critério de aceitação). Forte, e frequentemente
+indisponível:
+
+> Google, *Agentic Bug Reproduction for Effective APR* (80 bugs reais):
+> **28%** de taxa de geração de teste de reprodução plausível; **16% dos
+> plausíveis testam outra coisa**. https://arxiv.org/abs/2502.01821
+
+**Characterization test / golden master** (Feathers). Captura o comportamento
+atual do que o diff toca, antes da mudança, e re-executa depois.
+
+Os dois cobrem riscos diferentes e não se substituem:
+
+| instrumento | protege contra |
+|---|---|
+| teste dirigido | o bug voltar |
+| golden master | **o fix quebrar o caminho vizinho que ninguém nunca testou** |
+
+Em repositório sem cultura de teste, o risco dominante é o segundo. Por isso:
+
+> **Quando o teste dirigido não sai (o caso majoritário), o golden master é
+> obrigatório, não opcional.** É o fallback que cobre os ~72%.
+
+Degraus:
 
 | degrau | o que é | resultado |
 |---|---|---|
-| 1 | runner de teste do projeto | teste **commitado** |
-| 2 | runner nativo da linguagem, zero dependência (`node --test`, `go test`, `python -m unittest`, `dotnet test`) | teste **commitado** |
-| 3 | runner efêmero montado fora da árvore | evidência, morre com o run |
-| 4 | nenhum | sem gate RED, declarado no relatório |
+| 1 | runner do projeto | commitado |
+| 2 | runner nativo da linguagem, zero dependência | commitado |
+| 3 | golden master gravado com o meio disponível (runner, console fora da `.sln`, script contra o app) | commitado ou artefato |
+| 4 | runner efêmero fora da árvore | evidência, morre com o run |
+| 5 | nenhum | declarado |
 
 ### Estático
 
-| degrau | o que é |
-|---|---|
-| 1 | compilador / typecheck do projeto (`msbuild`, `tsc`, `go build`, `mypy`) |
-| 2 | checagem de sintaxe nativa (`node --check`, `py_compile`, `php -l`) |
-| 3 | linter efêmero, escopado ao diff |
-| 4 | nenhum |
+| degrau | o que é | é gate? |
+|---|---|---|
+| 1 | compilador / typecheck do projeto (`msbuild`, `tsc`, `go build`, `mypy`) | sim |
+| 2 | linter escopado ao diff (do projeto ou efêmero) | sim |
+| 3 | checagem de sintaxe nativa (`node --check`, `py_compile`, `php -l`) | **não** — é parser, não análise |
+| 4 | nenhum | — |
+
+O degrau 3 **não autoriza `READY` sozinho**. Um parser confirma que o arquivo
+lê; não diz nada sobre correção. Tratá-lo como gate inverteria a garantia:
+daria o rótulo mais forte ao repositório com a evidência mais fraca.
+
+O gate estático exige a **união** dos degraus disponíveis, não o mais alto.
 
 ### Comportamento
 
 | degrau | o que é |
 |---|---|
 | 1 | E2E do projeto |
-| 2 | Playwright efêmero (web) |
+| 2 | Playwright efêmero |
 | 3 | roteiro de validação manual escrito |
 
-O degrau 3 de comportamento **nunca falta**. Mesmo sem automação nenhuma, o
-pipeline entrega o roteiro que o usuário vai seguir.
-
-O veredito final reporta o degrau alcançado em cada eixo. É assim que o mesmo
-pipeline serve um repo com suíte completa e um repo sem nada, sem mentir em
-nenhum dos dois.
+O degrau 3 **nunca falta**. Sem automação nenhuma, o pipeline ainda entrega o
+roteiro que o usuário vai seguir.
 
 ---
 
@@ -92,7 +114,7 @@ nenhum dos dois.
 Roda uma vez por repositório. Interativo por design — é o único momento em que
 descoberta acontece.
 
-1. Detecta linguagem, framework, gerenciador de pacote pelos manifestos presentes.
+1. Detecta linguagem, framework e gerenciador pelos manifestos presentes.
 2. Para cada capacidade, desce a escada **executando** o candidato. Comando que
    não roda limpo não entra no YAML.
 3. Lê a convenção de commit de `git log --oneline -30`.
@@ -100,9 +122,15 @@ descoberta acontece.
    `slice_budget`.
 5. Identifica branches compartilhadas e arquivos que sujam a árvore
    permanentemente.
-6. Pergunta o que não conseguiu decidir — incluindo: **commitar arquivos de
-   teste neste repo?** (só quando a regressão está no degrau 1 ou 2).
-7. Escreve `.ai/pipeline.yml`. Você revisa e commita.
+6. **Recusa `coverage.threshold` quando a ferramenta não suporta exclusão de
+   arquivos.** Cobertura do repositório inteiro em repo sem teste é ~0% e o
+   gate reprovaria para sempre. (Node 18: *"Excluding specific files or
+   directories from the coverage report is not supported."*)
+7. Pergunta o que não conseguiu decidir. Toda pergunta declara a consequência
+   — em especial `commit_tests: false`, que rebaixa a regressão ao degrau 4 e
+   com isso muda o veredito de todas as tarefas futuras. Nenhuma pergunta é
+   cosmética.
+8. Escreve `.ai/pipeline.yml`. Você revisa e commita.
 
 Não instala nada. Não altera nada além de criar o YAML.
 
@@ -114,30 +142,33 @@ Não instala nada. Não altera nada além de criar o YAML.
 stack: <descrição livre>
 interpreter: <caminho explícito quando o binário não resolve no PATH>
 
-# Cada passo: check + mode. mode = project | ephemeral | null
-# null exige motivo escrito. Ausência não é permitida — o init pergunta.
+# mode = project | ephemeral | null.  null exige motivo escrito.
+# Ausência não é permitida — o init pergunta.
 format:    { check: "...", fix: "...", mode: project }
 lint:      { check: "...", fix: "...", mode: ephemeral }
 typecheck: { check: "...", mode: project }
 test:      { check: "...", mode: project, commit_tests: true }
+golden:    { runner: "...", mode: project }   # como gravar/reexecutar characterization
 coverage:  { check: "...", threshold: 80, mode: project }
 e2e:       { check: "...", mode: ephemeral, when: "src/client/**" }
+security:  { check: "/security-review", when: "auth|login|token|senha|upload" }
 docs:      null   # motivo: <obrigatório quando null>
 
 conventions:
   docs: ["ARCHITECTURE.md"]
-  exemplars: ["src/services/Exemplo.cs"]   # "faça parecido com isto"
+  exemplars: ["src/services/Exemplo.cs"]
 
 app:
   start: "..."          # ou null se sobe à mão
   url:   "..."
-  requires: ["VPN", "banco X"]             # informativo, aparece no relatório
+  requires: ["VPN", "banco X"]
 
 qa:
   kind: web             # web | desktop | none
   auth: none            # none | form | windows_integrated
-  storage_state: "<fora do repo>"          # sessão salva
-  seed: "..."           # como criar o dado necessário; null = depende do que existe
+  storage_state: "<fora do repo>"
+  seed: "..."           # null = depende de dado existente
+  trace: auto           # auto = desligado quando auth != none (trace contém Authorization)
 
 slice_budget:
   soft: 40              # acima disso, TENTA fatiar
@@ -145,8 +176,8 @@ slice_budget:
   counts: production    # teste não entra na conta
 
 protected_branches: [master, main, develop, qas, homolog]
-ignore_dirty: []        # arquivos rastreados que cada dev edita e sempre sujam
-secrets_never_echo: []  # caminhos que nunca aparecem em relatório ou artefato
+ignore_dirty: []
+secrets_never_echo: []
 commit_convention: "<formato observado no git log>"
 ```
 
@@ -158,50 +189,71 @@ buraco que faz pipeline agnóstico virar gate de mentira.
 
 ## Agentes
 
-Seis definidos. **Nunca mais de cinco num run** — `planner` e `investigator`
-são exclusivos entre si.
+Três próprios. O resto é delegação para o que já existe.
 
-| agente | papel | modelo | recebe |
+| agente | papel | modelo |
+|---|---|---|
+| `investigator` | bug: reproduzir, causa raiz, `FACT/HYPOTHESIS/UNKNOWN` | forte |
+| `planner` | feature: critérios de aceitação + fatiamento | forte |
+| `implementer` | menor mudança que verdeja o teste | barato |
+| `auditor` | tentar provar que está errado — **consultivo** | forte |
+
+`investigator` e `planner` são exclusivos entre si: **nunca mais de 3 num run.**
+
+### Delegações — não reimplementar
+
+| função | o que usa |
+|---|---|
+| revisão de arquitetura, padrões, simplificação | `/code-review` na sessão do orquestrador |
+| segurança quando o diff toca auth/entrada | `/security-review` |
+| dirigir o browser, gerar e curar teste E2E | agentes oficiais do Playwright (planner/generator/healer) |
+| roteiro de validação em linguagem de usuário | o próprio orquestrador |
+
+`/code-review` roda na sessão principal: sem despacho frio, sem contexto
+redundante. A revisão de código extensa continua sendo requisito — muda o
+mecanismo, não a função.
+
+**Ressalva operacional:** `npx playwright init-agents` escreve `.github/`,
+`specs/`, `tests/` e `playwright.config.ts` **dentro do repositório**. Isso
+viola a trava de não deixar rastro. As definições dos agentes ficam em
+`~/.claude/agents/`; specs e testes gerados vão para o scratch.
+
+### Isolamento — assimétrico, de propósito
+
+A regra não é "sonegar tudo de todos". É sonegar onde a evidência sustenta:
+
+| agente | recebe | não recebe | por quê |
 |---|---|---|---|
-| `planner` | feature: objetivo → critérios de aceitação + fatiamento | forte | objetivo, YAML, código |
-| `investigator` | bug: reproduzir, causa raiz, `FACT/HYPOTHESIS/UNKNOWN` | forte | ticket + imagens, YAML |
-| `implementer` | menor mudança que verdeja o teste | barato | contrato + teste falhando |
-| `reviewer` | arquitetura, padrões do repo, simplificação | barato | diff da fatia + vizinhos + exemplars |
-| `qa-verifier` | evidência de comportamento + roteiro de validação | barato | contrato, app rodando |
-| `auditor` | provar que está errado | forte | evidência apenas, diff inteiro |
+| `implementer` | contrato, teste falhando, **seção FACT do investigator** (arquivo:linha, stack, repro) | seção HYPOTHESIS | fato orienta; hipótese ancora |
+| `auditor` | evidência apenas: contrato, diff, teste, resultados | qualquer raciocínio do implementer | avaliador que lê a racionalização do gerador concorda com ela |
 
-### Roteamento de modelo
+A versão anterior desta spec cegava também o implementer. Estava errado, e
+contra a literatura:
 
-Princípio: **onde existe verificação determinística depois, cabe modelo barato.
-Onde o agente é o último portão, não cabe.**
+> Cognition, *Don't Build Multi-Agents*, Princípio 1: *"Share context, and share
+> **full agent traces**, not just individual messages."* O modo de falha
+> descrito é **falta** de contexto, não contaminação.
+> https://cognition.com/blog/dont-build-multi-agents
 
-`implementer` é quem mais roda e é o mais protegido (RED→GREEN, gate estático,
-reviewer, auditor). Maior volume, menor risco.
+Dano concreto do isolamento total: um implementer barato e cego, com "contrato
++ teste falhando", tem um caminho ótimo óbvio — o patch local no ponto do
+sintoma que verdeja o teste. Que é exatamente o fix de sintoma que o auditor
+depois teria que pegar.
 
-### Isolamento
-
-O mecanismo de qualidade não são os agentes — é o que eles **não** recebem:
-
-- `implementer` não vê a investigação → não herda hipótese errada, confirma no código.
-- `auditor` não vê o `implementer` → julga artefato, não explicação convincente.
-- Todo handoff é **arquivo**, nunca transcript.
-
-Agente que recebe o raciocínio do anterior concorda com ele. É assim que cinco
-agentes viram um só, com cinco vezes o custo.
+Handoff continua sendo **arquivo**, nunca transcript. O que muda é *qual seção*
+do arquivo cada um recebe.
 
 ### Orquestrador
 
 É a **sessão principal**, não um subagente.
 
 Faz ele mesmo: ler o YAML, rodar comandos, travas mecânicas, escrever o teste
-RED, commitar, escrever o relatório, e **falar com o Ivan**.
-
-Despacha: os seis acima.
+RED e o golden master, rodar `/code-review` e `/security-review`, escrever o
+roteiro de QA, commitar, escrever o relatório, e **falar com o Ivan**.
 
 Duas razões: o estado das fases fica visível e interrompível; e **só o
-orquestrador pergunta**. Subagente que pede orientação vira seis interrupções
-descoordenadas na mesma tarefa — quando um agente encontra ambiguidade, devolve
-a pergunta ao orquestrador, que junta tudo e pergunta uma vez.
+orquestrador pergunta**. Agente que encontra ambiguidade devolve a pergunta ao
+orquestrador, que junta tudo e pergunta uma vez.
 
 ---
 
@@ -214,42 +266,69 @@ fase 0   contrato do repo
          trava: árvore suja fora de ignore_dirty → PARA e pergunta
          retoma de .ai/ship/state.md se existir
 
-fase 1   classificação (orquestrador, sem agente — uma linha)
+fase 1   classificação (orquestrador, sem agente)
+         → decide também MODO DIRETO ou completo (ver Parsimônia)
 
   bug ──→ INVESTIGATOR
           separa OBSERVADO (evidência) de CONCLUÍDO (teoria do usuário)
           lê o print: tela, mensagem literal, dados, hora, versão
-          grep da string literal do erro no código   ← maior retorno do fluxo
+          grep da string literal do erro no código
           GATE: REPRODUCED · NOT_REPRODUCED · INSUFICIENTE
-          → contrato só fecha depois dele
 
   feature ─→ PLANNER
           critérios de aceitação observáveis + fatiamento
           GATE: ambiguidade de produto → PERGUNTA
 
 fase 2   contrato → .ai/ship/task-contract.md
+         golden master gravado ANTES de qualquer mudança
 
 ┌── por fatia, sequencial ───────────────────────────────────────┐
-│  a  teste RED (orquestrador, a partir dos critérios do contrato)│
-│     GATE: tem que FALHAR no código atual                        │
-│           passou? critério fraco → volta à fase 1               │
+│  a  teste RED + validação do RED (3 checagens, abaixo)          │
 │  b  IMPLEMENTER    menor mudança que verdeja                    │
-│  c  REVIEWER       máx 1 volta ao implementer                   │
-│  d  re-roda o teste da fatia (obrigatório após ajuste do c)     │
-│  e  commit atômico: teste + implementação juntos, verde sozinho │
+│  c  /code-review   arquitetura, padrões, simplificação          │
+│     máx 1 volta ao implementer                                  │
+│  d  re-roda o teste da fatia (obrigatório após ajuste em c)     │
+│  e  golden master re-executado: sem diferença não explicada     │
+│  f  commit atômico: teste + implementação juntos, verde sozinho │
 └────────────────────────────────────────────────────────────────┘
 
-fase 3   commit "style:"   autofix separado do lógico
-fase 4   gate estático + suíte completa + coverage (uma execução)
-fase 5   QA-VERIFIER       evidência + roteiro de validação
-fase 6   AUDITOR           diff inteiro, evidência apenas
-         reparo: máx 2 ciclos, sempre COMMIT NOVO (fix:), nunca amend
-fase 7   docs (se declarado) + relatório → PARA
+fase 3   gate estático · suíte · coverage (uma execução) · /security-review
+fase 4   comportamento: Playwright agents + roteiro de validação
+fase 5   AUDITOR — consultivo
+         achado com repro executável → ciclo de reparo (máx 2, commit novo)
+         achado sem repro → relatório, não vira reparo
+fase 6   docs (se declarado) + relatório → PARA
 ```
 
+O commit `style:` do autofix é um `git commit`, não uma fase.
+
 Fatia N falha irremediavelmente: fatias 1..N-1 ficam commitadas e verdes. O
-relatório diz o que entregou e o que não. Trabalho bom não se perde por causa
-do ruim.
+relatório diz o que entregou e o que não.
+
+---
+
+## O gate RED, e por que uma execução não basta
+
+Validar o teste por *"falhou antes, passou depois"* não distingue **o teste
+reproduz o bug** de **o teste falha por outro motivo e o fix coincidentemente
+o verdeja**. Medido, isso acontece em ~16% dos testes que passam o gate.
+
+Três checagens, todas determinísticas e baratas:
+
+```
+1  MODO DE FALHA    a falha tem que conter a mensagem/exceção/status que o
+                    investigator extraiu do print ou do log.
+                    Exit code não é evidência de nada.
+
+2  DUAS EXECUÇÕES   o RED roda duas vezes antes de ser aceito.
+                    Teste que falha por instabilidade passaria o gate de graça.
+
+3  REVERT DA HUNK   depois do GREEN, reverte SÓ a hunk do fix
+                    (git apply -R) e confirma que o teste volta a falhar.
+                    Prova especificidade: é mutation testing de uma mutação.
+```
+
+A checagem 3 é a que separa "teste do bug" de "teste que passou junto".
 
 ---
 
@@ -266,15 +345,18 @@ CONCLUÍDO:  "o sistema apagou meu cadastro"                    → teoria a tes
 O que o usuário concluiu entra no contrato como hipótese, nunca como causa. O
 `auditor` verifica que o fix trata o **comportamento observado**, não a teoria.
 
+A **string literal do erro** do print é o insumo de maior retorno: um `grep`
+acha o arquivo, a condição e quem chama. E ela é reusada como critério da
+checagem 1 do gate RED.
+
 ### Estado `INSUFICIENTE`
 
 Terceiro resultado da fase 1 no ramo bug. **PARA. Nada é implementado.** Entrega
 perguntas para o Ivan levar ao usuário.
 
-Regra que decide se isso ajuda ou atrapalha: **só pergunta o que não deu para
-descobrir sozinho.** Antes de escrever qualquer pergunta, o investigator olhou
-log, banco, código e histórico. Perguntar o que estava no log queima
-credibilidade com o usuário.
+Regra: **só pergunta o que não deu para descobrir sozinho.** Antes de escrever
+qualquer pergunta, o investigator olhou log, banco, código e histórico.
+Perguntar o que estava no log queima credibilidade com o usuário.
 
 Formato: fechadas, em linguagem de usuário, no máximo cinco, ordenadas por
 quanto cada uma estreita a busca, cada uma com **por que importa** — para o
@@ -282,7 +364,26 @@ Ivan poder cortar as que não valem o incômodo.
 
 ---
 
-## Fatiamento e commits atômicos
+## Parsimônia — o modo direto
+
+O caminho mais quente do trabalho real é uma correção de 12 linhas. Ela não
+paga o pipeline completo.
+
+```
+MODO DIRETO quando TODAS valem:
+  uma fatia · diff abaixo do soft budget · não toca tela · sem alto risco
+
+Efeito:  sem planner (o orquestrador escreve o contrato curto)
+         sem automação de comportamento (só roteiro escrito)
+         2 despachos: implementer + auditor
+
+MODO COMPLETO no resto.
+```
+
+Os gates não mudam: RED com as três checagens, golden master, estático e
+`/code-review` valem nos dois modos. O que encolhe é o número de despachos.
+
+### Fatiamento
 
 O default é **não fatiar**. O planner precisa de motivo para cortar.
 
@@ -294,57 +395,61 @@ FATIA quando:  mais de um critério de aceitação independente
 NÃO FATIA:     um critério, dentro do budget → um commit, sem ritual
 ```
 
+`soft: 40` está calibrado com a prática medida da indústria, não é arbitrário:
+
+> Rigby & Bird (FSE 2013), medindo revisões reais: mediana de linhas alteradas
+> — **Android e AMD: 44 · Apache: 25 · Linux: 32 · Chrome: 78**.
+> SmartBear/Cisco: acima de **400 LOC** a detecção de defeito degrada.
+> Google eng-practices: *"smallness here refers to the conceptual idea that the
+> CL should be focused and is not a simplistic function on line count"* —
+> daí `counts: production`.
+
 Três regras que fazem o commit ser atômico de verdade:
 
 - **Teste e implementação no mesmo commit.** Commit com teste vermelho quebra
   `git bisect`. Cada commit é verde sozinho.
-- **Autofix nunca entra em commit lógico.** Formatação misturada com lógica
-  destrói a revisão. Vai para commit `style:` próprio, mesmo em mudança pequena.
+- **Autofix nunca entra em commit lógico.** Vai para commit `style:` próprio.
 - **Atomicidade ganha do orçamento.** Se cortar em `soft` produz commit que não
-  fica verde sozinho, a fatia passa e o planner escreve o motivo no contrato.
-
-Mensagem de commit segue `commit_convention` do YAML.
+  fica verde sozinho, a fatia passa e o motivo vai escrito no contrato.
 
 ---
 
-## Reviewer
+## O auditor é consultivo
 
-Separado do auditor de propósito — perguntas e entradas diferentes:
+`auditor: PASS/FAIL` **não é condição de `READY`**. A razão é medida:
 
-| | pergunta | recebe | quando |
-|---|---|---|---|
-| reviewer | "é a menor forma disso, e segue a arquitetura daqui?" | diff da fatia + arquivos vizinhos + exemplars | por fatia, antes do commit |
-| auditor | "consigo provar que está errado?" | evidência apenas, diff inteiro | uma vez, no fim |
+> Tyen et al. (Google Research): GPT-4 acerta **52,87%** ao localizar erro de
+> raciocínio. E o mecanismo: *"If each generation call has some probability of
+> identifying a mistake, then the more calls made on each trace, the more
+> likely the model will identify at least one mistake."*
+> https://arxiv.org/pdf/2311.08516
 
-Fundir os dois dá revisão mole. O que separa revisão útil de slop é a entrada:
-o reviewer precisa ver **como este projeto já faz a coisa**, senão só recita
-boas práticas genéricas.
-
-Critérios, nesta ordem:
+O prompt do auditor (*"try to prove the patch is incorrect"* + checklist de 11
+itens) é a configuração que maximiza recall e destrói precisão em diff correto.
+Um FAIL falso manda o implementer mexer em código certo — o mesmo modo de falha
+que esta spec identifica para teste flaky, e ali ela põe trava.
 
 ```
-1  já existe no repo?  reusa, não reescreve
-2  a plataforma/stdlib já faz isso?  usa
-3  dá para deletar em vez de adicionar?
-4  segue o padrão do arquivo vizinho ou inventou um novo?
-5  abstração com um único uso?  remove
-6  camada/dependência atravessada?  bloqueia
+achado COM repro executável   → o orquestrador roda, vê falhar → ciclo de reparo
+achado SEM repro executável   → vai ao relatório, NÃO vira reparo
 ```
 
-Duas travas para não virar ruído: **só aponta dentro do diff** (sugerir
-refatorar código intocado é scope creep disfarçado de qualidade) e **pode
-devolver "nada"** — reviewer que sempre acha algo é reviewer que se ignora.
-Mudança pequena, revisão curta.
+Isso não enfraquece o auditor: aplica a ele a regra que a spec já impõe a todo
+o resto — **nunca substituir evidência ausente por confiança do modelo**. A
+versão anterior isentava exatamente o componente que mais precisava dela.
+
+Manter separado: *"achei defeito"* de *"não consegui verificar X"*. O segundo é
+insumo para o veredito, não achado.
 
 ---
 
-## QA-verifier
+## Comportamento e QA
 
-Não é "mais um check" — é o **ensaio da aprovação manual do usuário**. Se o
-usuário vai abrir o sistema e clicar, o pipeline faz isso antes, pelo mesmo
+O `qa` não é "mais um check" — é o **ensaio da aprovação manual do usuário**. Se
+o usuário vai abrir o sistema e clicar, o pipeline faz isso antes, pelo mesmo
 caminho.
 
-Entregável principal não é PASS/FAIL, é o roteiro:
+Entregável principal é o roteiro, escrito pelo orquestrador:
 
 ```markdown
 ## Roteiro de validação em QA
@@ -355,30 +460,34 @@ Entregável principal não é PASS/FAIL, é o roteiro:
    ✔ esperado: salva e mostra "Cliente atualizado"
    ✘ antes da correção: erro "Objeto não instanciado"
 
-evidência: antes.png · depois.png · trace.zip
+evidência: antes.png · depois.png
 ```
 
-Em linguagem de usuário, com as palavras e nomes de tela do ticket original —
-o usuário reconhece o próprio caso e aprova sem tradução. Nada de
-`POST /api/customers`: ele não vai chamar endpoint, vai clicar.
+Em linguagem de usuário, com as palavras e nomes de tela do ticket original.
+Nada de `POST /api/customers`: ele não vai chamar endpoint, vai clicar.
 
 **Antes e depois do mesmo script.** No ramo bug, o script de reprodução do
-investigator (que falha) é o mesmo que o qa-verifier roda depois do fix. Um
-arquivo, duas execuções, prova visual dos dois lados.
+investigator (que falha) é o mesmo que roda depois do fix.
 
-**Sem tocar no repo:** config e specs de Playwright vão para o scratch,
-browsers no cache global. O custo é honesto e vai no relatório: esse teste
-morre com o run. Conta como `EVIDÊNCIA`, nunca como cobertura de regressão.
+**Sem tocar no repo:** specs e config no scratch, browsers no cache global. Esse
+teste morre com o run — conta como `EVIDÊNCIA`, nunca como cobertura de
+regressão.
 
-`kind: desktop` ou app que não sobe → `qa-verifier` indisponível, **mas o
-roteiro é escrito assim mesmo**, sem screenshot. Automação some, entregável não.
+**Trace desligado quando `auth != none`.** O trace do Playwright grava
+requisições com header `Authorization`, e o relatório cita o caminho do
+arquivo. É o vazamento mais provável do pipeline inteiro.
 
-Mudança que toca tela sem evidência visual → `HUMAN REVIEW`, sempre. Não existe
-`READY` sem verificar exatamente aquilo que a aprovação final verifica.
+**Windows Integrated Auth (NTLM/Negotiate):** o Chromium só negocia para
+servidor na allowlist. Passar `--auth-server-allowlist` e
+`--auth-negotiate-delegate-allowlist` em `launchOptions.args`. (Perfil limpo do
+Playwright não é incognito, então a restrição de off-the-record não se aplica.)
+
+`kind: desktop` ou app que não sobe → sem automação, **mas o roteiro é escrito
+assim mesmo**. Automação some, entregável não.
 
 ---
 
-## Gate estático (fase 4)
+## Gate estático (fase 3)
 
 Ordem barato → caro. Fail-fast economiza tempo **e** token.
 
@@ -388,20 +497,18 @@ Ordem barato → caro. Fail-fast economiza tempo **e** token.
 3  lint --check        re-verifica: autofix de lint é PARCIAL
 4  typecheck / compilar
 5  test + coverage     UMA execução, coverage ligado
-6  e2e                 só se o diff casa com `when:`
+6  /security-review    quando o diff casa com `security.when`
+7  e2e                 quando o diff casa com `e2e.when`
 ```
 
 `format --check` não existe: o `--fix` já corrige tudo que detecta.
-`lint --check` existe e é obrigatório, porque autofix de lint deixa resto.
 
 **Autofix nunca roda depois do auditor** — senão ele auditou outro código. E o
-**diff do autofix entra no relatório**: correção automática silenciosa é como
-bug entra.
+**diff do autofix entra no relatório**.
 
 **Checks efêmeros rodam escopados ao diff.** Linter novo em repo legado produz
-milhares de achados que não são seus. Filtra pelas linhas que o diff tocou; o
-resto vai ao relatório como "passivo pré-existente, não tratado" e não segura
-nada.
+milhares de achados que não são seus. O resto vai ao relatório como "passivo
+pré-existente, não tratado" e não segura nada.
 
 ### Flaky
 
@@ -409,21 +516,23 @@ nada.
 falhou → roda mais UMA vez
          falhou de novo → FALHOU de verdade
          passou         → FLAKY: nome no relatório,
-                          não conta como aprovado nem reprovado
+                          nem aprovado nem reprovado
 ```
 
-Duas execuções detectam instabilidade sem mascarar falha real. "Roda até
-passar" é como pipeline aprende a mentir.
+Duas execuções detectam pouco — a literatura aponta que detectar metade dos
+flaky de uma suíte exige na ordem de 100 reexecuções, e times industriais
+rodam até 3. Mas o erro é assimétrico: **duas execuções nunca produzem falso
+verde**, só deixam de detectar. Fica no lado seguro.
 
-Sem isso, um teste que pisca faz o pipeline mandar o implementer consertar
-código que estava certo — e na pior versão ele afrouxa a asserção para verdejar.
+O que isso evita: um teste que pisca faz o pipeline mandar o implementer
+consertar código que estava certo — e na pior versão ele afrouxa a asserção
+para verdejar.
 
 ---
 
 ## Travas mecânicas
 
-Lista negada, verificada por comando. Não é regra de prosa: modelo esquece
-instrução, lista negada não.
+Lista negada, verificada por comando. Modelo esquece instrução; lista negada não.
 
 ### Nunca publicar
 
@@ -432,8 +541,18 @@ git push · git push --force · gh pr create · gh pr merge · gh release
 qualquer push para branch de QA / homolog / develop / master
 ```
 
-`/ship` termina em commit local + relatório. O PR é do Ivan, à mão, depois de
-ler o relatório.
+`/ship` termina em commit local + relatório. O PR é do Ivan, à mão.
+
+### O implementer não escreve teste
+
+Após cada despacho: `git diff --name-only` contra o caminho do teste da fatia.
+Alterou → **rejeita o despacho**, não conta como GREEN.
+
+A spec de origem dizia "no test edits" em prosa, no prompt do agente. Prosa não
+é trava — e este é o alvo mais óbvio de reward hacking que existe aqui:
+
+> SpecBench (30 tarefas de sistemas): *"every frontier agent saturates the
+> visible test suite"* perto de 100%, caindo para 45–50% nos testes retidos.
 
 ### Nunca engolir trabalho alheio
 
@@ -449,174 +568,215 @@ pergunta.
 Ao fim de cada fase, `git status --porcelain` contra:
 
 ```
-package.json · package-lock/pnpm-lock/yarn.lock · .csproj · packages.config
-.config/dotnet-tools.json · requirements.txt · pyproject · go.mod/go.sum
-Dockerfile · workflows de CI · config de lint do projeto
+package.json · package-lock/pnpm-lock/yarn.lock · .csproj · .sln
+packages.config · .config/dotnet-tools.json · requirements.txt · pyproject
+go.mod/go.sum · Dockerfile · workflows de CI · config de lint do projeto
 ```
 
-Um hit = STOP imediato, não nota no relatório final.
+Um hit = **STOP + `git checkout --` naqueles caminhos**. A trava reverte o que
+ela mesma proíbe; parar deixando a árvore mexida transfere o problema para o
+Ivan, que é o oposto do que ela existe para fazer.
 
 **A linha não é "instalar", é "deixar rastro".** Ferramenta efêmera é
 permitida: `npx --yes`, `dotnet tool install --tool-path <scratch>`, `uvx`,
 `go run tool@ver`. Restaurar é permitido: `npm ci`, `dotnet restore`,
-`go mod download` respeitam o lockfile. `npm install` puro **não** — pode
-reescrever o lock.
+`go mod download`. `npm install` puro **não** — pode reescrever o lock.
 
 ### Nunca vazar segredo
 
-Caminhos em `secrets_never_echo` nunca aparecem em relatório, contrato ou
-artefato — nem o valor de nenhuma senha lida deles. Repositório de cliente
-frequentemente tem credencial versionada em claro; os agentes vão ler esses
-arquivos.
+`secrets_never_echo` é necessário e insuficiente: segredo vaza por stack trace,
+fixture, diff e trace do Playwright. Além da lista de caminhos:
+
+- grep de padrão de segredo no diff e no relatório **antes** de escrever;
+- `trace: off` quando `auth != none`.
+
+Repositório de cliente frequentemente tem credencial versionada em claro, e os
+agentes vão ler esses arquivos.
 
 ---
 
 ## Custo de token
 
-Estimativa, não medição: tarefa média sem reparo fica entre 300k e 600k tokens
-de input somando orquestrador e agentes; ~3–5× uma implementação direta no
-chat. O custo **escala com o tamanho da mudança** — correção de 12 linhas cai
-na regra de parsimônia e não paga o preço cheio.
+Estimativa, não medição: modo direto ~2 despachos; modo completo com 3 fatias
+chega a ~11 despachos frios. A faixa de 300–600k tokens de input só fecha para
+tarefa de uma fatia sem reparo. Anthropic reporta ~15× para sistemas
+multi-agente com fan-out paralelo — formato diferente do nosso pipeline
+sequencial, mas o número serve de teto.
 
-Drenos, do maior para o menor:
+**O gargalo real de um prestador não é token, é wall-clock e interrupção.** Por
+isso o modo direto é definido explicitamente, e não como recomendação vaga.
 
-1. contexto frio por subagente (cada um redescobre o mesmo código)
-2. loop por fatia (N fatias × 2 despachos)
-3. saída de ferramenta no orquestrador (entra e **fica** até o fim)
-4. loop de reparo
-5. Playwright (snapshot de DOM e trace são enormes)
+Drenos, do maior para o menor: contexto frio por subagente · loop por fatia ·
+saída de ferramenta no orquestrador · loop de reparo · Playwright.
 
 Mitigações, nenhuma toca em gate:
 
-- **Roteamento de modelo por papel** (tabela de agentes). Maior alavanca.
-- **Lista de arquivos em vez de exploração**: `implementer` e `reviewer`
-  começam pela seção *Relevant files* do contrato.
-- **Saída filtrada**: `git diff --stat` antes de `git diff`; reporter compacto;
-  build só com linhas de erro. **Só o que falhou entra inteiro.** Suíte verde de
-  800 testes é uma linha.
-- **Playwright grava em disco**: o agente lê caminho + erros de console +
+- **Roteamento de modelo por papel.** Forte planeja e audita, barato executa.
+  Prior art medido: Aider architect/editor, SOTA 85% com o modelo forte
+  planejando e o barato editando.
+- **Delegação em vez de despacho:** `/code-review` e `/security-review` rodam na
+  sessão, sem contexto frio.
+- **Lista de arquivos em vez de exploração:** o implementer começa pela seção
+  *Relevant files* do contrato.
+- **Saída filtrada:** `git diff --stat` antes de `git diff`; reporter compacto;
+  build só com linhas de erro. **Só o que falhou entra inteiro.**
+- **Playwright grava em disco:** o agente lê caminho + erros de console +
   resultado. Nunca o snapshot completo.
-- **Resumo por fatia**: fatia commitada, o orquestrador guarda contrato, status
-  e SHA; detalhe fica em arquivo.
-- **Passo `null` não despacha nada.**
-- **Fail-fast** na ordem barato→caro.
-
-O isolamento por arquivo, decidido por qualidade, é também a versão barata:
-passar transcript custaria mais e produziria concordância em vez de revisão.
+- **Resumo por fatia:** commitada a fatia, o orquestrador guarda contrato,
+  status e SHA.
+- **Passo `null` não despacha nada.** **Fail-fast** na ordem barato→caro.
 
 **Instrumentar em vez de acreditar na estimativa:** o relatório traz tokens por
-fase e por agente. Depois de cinco execuções reais, o número é dele.
+fase e por agente.
 
 ---
 
-## Estado e retomada
+## Estado, retomada, artefatos
 
-`.ai/ship/state.md` com fase, fatia e status, atualizado a cada transição.
-`/ship` encontrando estado retoma de onde parou — run longo é interrompido por
-contexto, erro ou pelo próprio Ivan, e recomeçar do zero com fatias já
-commitadas confunde.
-
-## Artefatos
+`.ai/ship/state.md` com fase, fatia e status. `/ship` encontrando estado retoma
+de onde parou.
 
 ```
 .ai/ship/task-contract.md
 .ai/ship/state.md
+.ai/ship/golden/
 .ai/ship/report.md
 ```
 
-`.ai/` vai para `.git/info/exclude` (local, não rastreado) se ainda não estiver
-ignorado. Nunca editar o `.gitignore` do repo.
+`.ai/` vai para `.git/info/exclude` (local) se ainda não estiver ignorado. Nunca
+editar o `.gitignore` do repo.
 
 ---
 
-## Veredito
+## Veredito — três níveis
 
-Reporta o **degrau alcançado** em cada eixo, não só passou/falhou:
+O problema do binário: em repositório sem capacidade de regressão, `HUMAN
+REVIEW` seria constante. Sinal constante tem zero bits, e é o mesmo rótulo dos
+casos em que há problema de verdade — em três execuções o leitor aprende a
+ignorar a linha.
 
-```markdown
-## Capacidade verificada
-Regressão:      TESTE COMMITADO | EVIDÊNCIA EFÊMERA | NENHUMA
-Estático:       COMPILADO | SINTAXE | LINT NO DIFF | NENHUM
-Comportamento:  E2E | PLAYWRIGHT EFÊMERO | ROTEIRO MANUAL
+```
+READY FOR REVIEW      o repositório permite prova forte, e ela foi obtida:
+                      regressão degrau 1 ou 2 com RED validado pelas 3 checagens,
+                      gate estático degrau 1 ou 2, testes existentes verdes,
+                      evidência de comportamento quando o diff toca tela,
+                      sem alto risco.
 
-## Resultado
-Reprodução / critérios de aceitação
-Gate RED (falhou antes → passou depois)
-Testes existentes
-Gate estático
-Evidência de QA + roteiro
-Auditor: PASS | FAIL
-Flaky detectado
-Passivo pré-existente não tratado
-Tokens por fase
+VERIFICADO NO TETO    tudo que ESTE repositório permite provar foi provado,
+                      e nada falhou.
+                      Teto declarado por eixo, ex.:
+                        regressão: degrau 3 (golden master)
+                        estático:  degrau 1 (msbuild)
+                        comportamento: degrau 3 (roteiro manual)
+                      Diz o que falta e por que falta — capacidade, não defeito.
 
-## Decisão
-READY FOR REVIEW | HUMAN REVIEW
+HUMAN REVIEW          algo FALHOU, ficou incerto, ou é alto risco.
 ```
 
-`READY FOR REVIEW` exige **todos**: regressão no degrau 1 ou 2 com RED→GREEN,
-testes existentes verdes, o degrau estático mais alto disponível passando
-(degrau 4 = sem estático = nunca READY), evidência de comportamento quando o
-diff toca tela, auditor PASS, nenhuma condição de alto risco.
-
-Consequência prática: repositório sem runner e sem compilador **nunca** produz
-`READY`. Está correto — o pipeline não tem como provar nada ali, e dizer o
-contrário seria exatamente a falha que ele existe para impedir.
+Com isso `HUMAN REVIEW` volta a significar *problema*, e não *ausência de
+capacidade* — que era o defeito da versão binária.
 
 Alto risco: autenticação, autorização, banco/migration, API pública,
 dependências, infraestrutura, diff acima do `hard` budget.
 
-Qualquer outra coisa: `HUMAN REVIEW`, com o que foi **provado** separado do que
-foi apenas **inferido**.
+Relatório traz sempre: capacidade por eixo · resultado do gate RED e das 3
+checagens · golden master (diferenças e explicação) · gate estático · evidência
+de QA + roteiro · achados do auditor separados em *com repro* e *sem repro* ·
+flaky detectado · passivo pré-existente · tokens por fase.
 
-**Nunca substituir evidência ausente por confiança do modelo.**
+**O que foi provado fica separado do que foi inferido. Nunca substituir
+evidência ausente por confiança do modelo.**
 
 ---
 
 ## Reuso
 
-Não reimplementar — compor:
-
 - `.claude/agents/bug-{investigator,implementer,auditor}.md` já existem. O
-  `investigator` fica intacto; `implementer` e `auditor` são generalizados
-  (trocar "bug contract" por "task contract") e passam a servir os dois skills.
-  `/bugfix` atualiza as duas referências.
+  `investigator` fica; `implementer` e `auditor` são generalizados ("bug
+  contract" → "task contract") e o `auditor` passa a exigir repro executável.
+  `/bugfix` atualiza as referências.
 - `/bugfix` continua existindo sozinho para quando só o patch interessa.
-- `/qa` como `delegate:` no YAML em repos .NET com projeto de teste.
-- `/mutation` fica fora do caminho quente. O relatório aponta:
-  "cobertura mede execução, não detecção; rode `/mutation` no módulo X".
+- `/qa` como `delegate:` em repos .NET com projeto de teste.
+- `/mutation` fora do caminho quente; o relatório aponta quando vale.
 - `superpowers:verification-before-completion` é a regra de evidência antes de
   afirmação; não repetir no SKILL.md.
 
 ## Fora de escopo
 
-- Abrir PR, push, acompanhar CI.
-- Deploy, rollback, observabilidade.
-- Worktrees.
-- Instalar ou atualizar qualquer dependência do projeto.
+Abrir PR, push, CI. Deploy, rollback, observabilidade. Worktrees. Instalar ou
+atualizar dependência do projeto. Acessibilidade e i18n como gates.
+
+---
 
 ## Casos de validação
 
 Dois repositórios reais para exercitar o algoritmo do `/ship-init` — não são
-configuração da spec:
+configuração da spec.
 
 **Node 18 + Express + Webix, JS puro, sem teste, sem lint, CI só build+deploy.**
-Exercita: regressão degrau 2 (`node --test` é stdlib), estático degrau 2
-(`node --check`) + degrau 3 (`oxlint` efêmero), comportamento degrau 2
-(Playwright com sessão LDAP salva). Interpretador fora do PATH. Segredo em
-claro em config versionado.
+Regressão degrau 2 via `node --test` — **verificado: no Node 18 é
+`Stability: 1 - Experimental`**, e o coverage nativo não suporta exclusão de
+arquivos nem source maps, logo `coverage.threshold` é recusado pelo init.
+Estático: degrau 2 (`oxlint` efêmero, escopado ao diff) — `node --check` é
+degrau 3 e não vale como gate. Comportamento degrau 2 com sessão LDAP salva.
+Interpretador fora do PATH. Segredo em claro em config versionado.
 
 **.NET Framework 4.8 + ASP.NET MVC5 + AngularJS, sem projeto de teste, sem CI
-no master.** Exercita: regressão degrau 4 (criar projeto de teste alteraria
-`.sln` e `packages.config`), estático degrau 1 (`msbuild` — o compilador é o
-gate), comportamento degrau 2 ou 3 conforme Windows Integrated Auth.
-`ignore_dirty` obrigatório (`PNM.pubxml` rastreado e editado por cada dev).
+no master.** Regressão degrau 3: `dotnet test` é inviável (csproj clássico +
+`packages.config`; o adapter é pacote NuGet), então **golden master** via
+console runner fora da `.sln` ou script contra o app. Estático degrau 1
+(`msbuild` — o compilador é o gate mais forte dos dois repos). Comportamento
+degrau 2 ou 3 conforme NTLM. `ignore_dirty` obrigatório (`PNM.pubxml`
+rastreado e editado por cada dev). Atenção: o `.csproj` do MVC5 clássico lista
+arquivos explicitamente — arquivo novo exige editar o `.csproj`, que está na
+lista negada. Fatia que precise de arquivo novo **para e pergunta**, não tenta.
 
 Nos dois, o gate do `/ship` é o **único** que vai existir: não há CI que pegue o
 que ele deixar passar.
 
-## Incerteza aberta
+---
 
-Playwright contra IIS Express com Windows Integrated Auth: Chromium com perfil
-limpo pode não negociar NTLM, e há perfil XGT por cima. Spike de 10 minutos
-(`npx playwright codegen`) antes de assumir degrau 2 nesse tipo de repo.
+## Base de evidência
+
+Fontes que sustentam decisões específicas desta spec:
+
+- Cheng et al., *Agentic Bug Reproduction for Effective APR at Google* —
+  https://arxiv.org/abs/2502.01821 (28% de BRT plausível; 16% dos plausíveis
+  testam outra coisa) → gate RED com 3 checagens, golden master como fallback
+- Tyen et al., *LLMs cannot find reasoning errors...* —
+  https://arxiv.org/pdf/2311.08516 (52,87%; mais chamadas → mais achados) →
+  auditor consultivo
+- Kamoi et al., *When Can LLMs Actually Correct Their Own Mistakes?* —
+  https://arxiv.org/html/2406.01297v3 (auto-correção funciona com feedback
+  externo confiável) → gate determinístico como espinha
+- Cognition, *Don't Build Multi-Agents* —
+  https://cognition.com/blog/dont-build-multi-agents → isolamento assimétrico
+- Rigby & Bird, *Convergent Contemporary Software Peer Review Practices* —
+  https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/rigby2013convergent.pdf
+  (mediana 25–44 linhas) → `soft: 40`
+- Google eng-practices, *Small CLs* —
+  https://google.github.io/eng-practices/review/developer/small-cls.html →
+  `counts: production`
+- SmartBear/Cisco → `hard: 150` dentro do teto de eficácia
+- Feathers, characterization test —
+  https://en.wikipedia.org/wiki/Characterization_test → degrau 3 de regressão
+- SpecBench (saturação de suíte visível) —
+  https://arxiv.org/html/2605.21384v1 → trava de escrita no arquivo de teste
+- Node 18 test runner —
+  https://nodejs.org/dist/latest-v18.x/docs/api/test.html → Stability 1,
+  limitações de coverage
+- Playwright Test Agents — https://playwright.dev/docs/test-agents →
+  delegação, e a ressalva de `init-agents` escrever no repo
+- Chromium HTTP authentication —
+  https://www.chromium.org/developers/design-documents/http-authentication/ →
+  flags de allowlist para NTLM
+- Aider, *Separating code reasoning and editing* —
+  https://aider.chat/2024/09/26/architect.html → roteamento de modelo
+
+### Não verificado
+
+- Taxa real de falso positivo/negativo de auditor adversarial LLM sobre diffs
+  reais. Os números acima são proxies. É a maior incerteza remanescente, e é a
+  razão de o auditor ser consultivo em vez de gate.
+- Custo em token de handoff por arquivo vs. transcript.
+- Versão do Playwright que introduziu os Test Agents (a doc não declara).
