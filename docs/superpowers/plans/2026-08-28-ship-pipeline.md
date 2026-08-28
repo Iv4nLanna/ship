@@ -859,7 +859,7 @@ git add docs/superpowers/validation/
 git commit -m "docs(ship): pipeline.yml de repo com rede de seguranca, caso de referencia"
 ```
 
-- [ ] **Step 5: Se algum campo saiu errado**
+- [x] **Step 5: Se algum campo saiu errado**
 
 Não conserte o YAML à mão. Conserte o `/ship-init` (Task 5), apague o YAML e
 rode de novo. O artefato é o skill, não a saída de uma execução.
@@ -876,13 +876,13 @@ runtime nenhum (site estático).
 Aqui o alvo **não é o pipeline passar**. É a degradação ser honesta. Um repo que
 não permite provar nada tem que sair do init dizendo isso, não fingindo gate.
 
-- [ ] **Step 1: Rodar**
+- [x] **Step 1: Rodar**
 
 ```
 /ship-init
 ```
 
-- [ ] **Step 2: Conferir a degradação**
+- [x] **Step 2: Conferir a degradação**
 
 | o que | esperado |
 |---|---|
@@ -894,7 +894,7 @@ não permite provar nada tem que sair do init dizendo isso, não fingindo gate.
 | `ignore_dirty` | contém o que já vinha sujo neste repo |
 | `secrets_never_echo` | os arquivos de config versionados com credencial |
 
-- [ ] **Step 3: Conferir que o veredito máximo foi declarado**
+- [x] **Step 3: Conferir que o veredito máximo foi declarado**
 
 O relatório do `/ship-init` tem que dizer, em uma frase, qual o teto deste
 repositório e por quê — tipicamente **PODE ABRIR, COM RESSALVA** quando a
@@ -902,7 +902,7 @@ regressão para no degrau 3.
 
 Se ele não disser, o passo 6 do skill está fraco — conserte a Task 5.
 
-- [ ] **Step 4: Confirmar árvore intocada**
+- [x] **Step 4: Confirmar árvore intocada**
 
 ```bash
 git status --porcelain
@@ -910,7 +910,7 @@ git status --porcelain
 
 Esperado: só o que já vinha sujo antes de rodar, mais nada.
 
-- [ ] **Step 5: Registrar e commitar**
+- [x] **Step 5: Registrar e commitar**
 
 ```bash
 cd "C:/Users/Ivan/Desktop/skill bugfixer"
