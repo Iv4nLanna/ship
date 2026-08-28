@@ -36,14 +36,14 @@ Um arquivo por responsabilidade. Os quatro agentes são independentes entre si e
 **Files:**
 - Create: `C:\Users\Ivan\.claude\agents\auditor.md` (a partir de `bug-auditor.md`)
 
-- [ ] **Step 1: Copiar a base**
+- [x] **Step 1: Copiar a base**
 
 ```bash
 cd "C:/Users/Ivan/.claude/agents"
 cp bug-auditor.md auditor.md
 ```
 
-- [ ] **Step 2: Trocar o frontmatter**
+- [x] **Step 2: Trocar o frontmatter**
 
 Substituir as duas primeiras linhas de conteúdo do frontmatter por:
 
@@ -55,14 +55,14 @@ tools: Glob, Grep, Read, Bash
 ---
 ```
 
-- [ ] **Step 3: Trocar "bug contract" por "task contract"**
+- [x] **Step 3: Trocar "bug contract" por "task contract"**
 
 ```bash
 cd "C:/Users/Ivan/.claude/agents"
 sed -i 's/bug contract/task contract/g; s/Bug Auditor/Auditor/g; s/bug patch/change/g; s/regression test/gate test/g; s/the bug survive/the defect survive/g' auditor.md
 ```
 
-- [ ] **Step 4: Adicionar a exigência de repro executável**
+- [x] **Step 4: Adicionar a exigência de repro executável**
 
 Localizar a seção `## Output` e inserir **antes** dela:
 
@@ -90,7 +90,7 @@ If you believe something is wrong but cannot produce the command, say so under
 finding to look thorough is the failure mode this rule exists to stop.
 ```
 
-- [ ] **Step 4b: Reconciliar a seção `## Output`**
+- [x] **Step 4b: Reconciliar a seção `## Output`**
 
 O `## Output` herdado do original contradiz a seção nova: manda emitir `PASS` /
 `FAIL` binário e usa o template `Finding: / Evidence: / Scenario:`, **sem
@@ -110,7 +110,7 @@ Reescreva `## Output` para:
 - Dizer explicitamente que **nenhum achado** é resposta certa quando não há nada
   verificável, e não é falha de esforço.
 
-- [ ] **Step 5: Enfraquecer o gatilho de recall excessivo**
+- [x] **Step 5: Enfraquecer o gatilho de recall excessivo**
 
 Localizar a linha:
 
@@ -132,7 +132,7 @@ a complete report — not a failure of effort.
 Nenhum `PASS` nem `FAIL` pode sobrar no arquivo: o agente não emite veredito.
 Confira com `grep -n "PASS\|FAIL" auditor.md` — tem que voltar vazio.
 
-- [ ] **Step 5b: Exigir que o `Repro:` seja executado, não previsto**
+- [x] **Step 5b: Exigir que o `Repro:` seja executado, não previsto**
 
 Sem isso a seção do Step 4 falha no próprio objetivo: "supply a command **it**
 can run" tem o orquestrador como sujeito, e `Observed:` pode ser preenchido por
@@ -149,7 +149,7 @@ evidence, it is a guess wearing the format of evidence.
 Could not run it? Then the item goes under `Could not verify`, not here.
 ```
 
-- [ ] **Step 5c: Resolver o conflito entre verificar o teste e não mutar a árvore**
+- [x] **Step 5c: Resolver o conflito entre verificar o teste e não mutar a árvore**
 
 O original manda `Verify the gate test yourself`, proíbe editar, e não diz qual
 regra vence. De contexto limpo o agente ou pula a verificação ou muta uma
@@ -169,7 +169,7 @@ it owns the tree.
 Isso é coerente com o resto do desenho: a checagem 3 do gate RED (reverter a
 hunk) já é do orquestrador.
 
-- [ ] **Step 6: Verificar**
+- [x] **Step 6: Verificar**
 
 ```bash
 cd "C:/Users/Ivan/.claude/agents"
@@ -181,7 +181,7 @@ grep -n "patch" auditor.md              # esperado: vazio (é "change")
 head -6 auditor.md                      # frontmatter com name: auditor
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 Os agentes vivem fora deste repositório (`~/.claude`), que não é versionado. Guardar uma cópia rastreável aqui:
 
@@ -200,7 +200,7 @@ git commit -m "feat(ship): auditor generico e consultivo, exige repro executavel
 **Files:**
 - Create: `C:\Users\Ivan\.claude\agents\implementer.md` (a partir de `bug-implementer.md`)
 
-- [ ] **Step 1: Copiar a base**
+- [x] **Step 1: Copiar a base**
 
 ```bash
 cd "C:/Users/Ivan/.claude/agents"
@@ -211,7 +211,7 @@ sed -i 's/bug-contract\.md/task-contract.md/g; s/bug contract/task contract/g; s
 O `Regression test` com maiúscula aparece na seção `## Reporting back` e o `sed`
 é sensível a caixa — daí as duas substituições.
 
-- [ ] **Step 2: Trocar o frontmatter**
+- [x] **Step 2: Trocar o frontmatter**
 
 ```markdown
 ---
@@ -220,7 +220,7 @@ description: Makes the smallest possible change that turns a failing gate test g
 ---
 ```
 
-- [ ] **Step 3: Reescrever a seção de entrada**
+- [x] **Step 3: Reescrever a seção de entrada**
 
 Localizar o parágrafo que começa com `You receive:` e substituir por:
 
@@ -234,7 +234,7 @@ is deliberate: verified facts orient you, an unverified root-cause guess anchors
 you. Confirm the cause yourself against the code the facts point at.
 ```
 
-- [ ] **Step 4: Endurecer a proibição de editar teste**
+- [x] **Step 4: Endurecer a proibição de editar teste**
 
 Localizar o bloco de constraints e substituir a linha `NO modifying tests to make them pass` por:
 
@@ -248,7 +248,7 @@ If the test is genuinely wrong, **stop and say so**. That call belongs to the
 orchestrator.
 ```
 
-- [ ] **Step 5: Adicionar a regra de causa compartilhada (reforço)**
+- [x] **Step 5: Adicionar a regra de causa compartilhada (reforço)**
 
 Localizar o passo 2 do `## Method` e confirmar que ele já diz para grepar os callers e corrigir na origem compartilhada. Se sim, deixar como está. Se não, inserir:
 
@@ -259,7 +259,7 @@ Localizar o passo 2 do `## Method` e confirmar que ele já diz para grepar os ca
    sibling caller broken.
 ```
 
-- [ ] **Step 6: Verificar**
+- [x] **Step 6: Verificar**
 
 ```bash
 cd "C:/Users/Ivan/.claude/agents"
@@ -268,7 +268,7 @@ grep -c "NEVER touch the test file" implementer.md   # esperado: 1
 grep -c "bug-contract" implementer.md        # esperado: 0
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 cd "C:/Users/Ivan/Desktop/skill bugfixer"
@@ -284,7 +284,7 @@ git commit -m "feat(ship): implementer recebe FACT, nunca escreve teste"
 **Files:**
 - Create: `C:\Users\Ivan\.claude\agents\investigator.md` (a partir de `bug-investigator.md`)
 
-- [ ] **Step 1: Copiar a base**
+- [x] **Step 1: Copiar a base**
 
 ```bash
 cd "C:/Users/Ivan/.claude/agents"
@@ -296,7 +296,7 @@ A segunda substituição pega a linha 83 (`Return a report the orchestrator can
 turn into the bug contract`), que senão ficaria apontando para um artefato que
 não existe mais.
 
-- [ ] **Step 2: Trocar o frontmatter**
+- [x] **Step 2: Trocar o frontmatter**
 
 ```markdown
 ---
@@ -305,7 +305,7 @@ description: Investigates a user bug ticket — separates what the user observed
 ---
 ```
 
-- [ ] **Step 3: Inserir a seção de leitura do ticket, logo após `## Your job`**
+- [x] **Step 3: Inserir a seção de leitura do ticket, logo após `## Your job`**
 
 ```markdown
 ## The ticket is a report, not a diagnosis
@@ -340,7 +340,7 @@ Record that exact string. The orchestrator reuses it: the gate test is only
 accepted if the failure it produces contains this message.
 ```
 
-- [ ] **Step 4: Adicionar o terceiro estado ao gate de reprodução**
+- [x] **Step 4: Adicionar o terceiro estado ao gate de reprodução**
 
 Localizar o bloco:
 
@@ -359,7 +359,7 @@ UNVERIFIED       you could not attempt it (missing capability, env, data)
 INSUFICIENTE     the ticket does not contain enough to know what to look for
 ```
 
-- [ ] **Step 5: Inserir a seção de perguntas, antes de `## Output`**
+- [x] **Step 5: Inserir a seção de perguntas, antes de `## Output`**
 
 ```markdown
 ## INSUFICIENTE — returning questions instead of a guess
@@ -392,7 +392,7 @@ worth the interruption:
 No technical vocabulary. The user will not know what an endpoint is.
 ```
 
-- [ ] **Step 6: Adicionar ao `## Output` o campo da string de erro**
+- [x] **Step 6: Adicionar ao `## Output` o campo da string de erro**
 
 Localizar a lista de saída e adicionar como primeiro item após `Problem`:
 
@@ -400,7 +400,7 @@ Localizar a lista de saída e adicionar como primeiro item após `Problem`:
 - Literal error string (verbatim, from the screenshot or log) — or NONE
 ```
 
-- [ ] **Step 7: Verificar**
+- [x] **Step 7: Verificar**
 
 ```bash
 cd "C:/Users/Ivan/.claude/agents"
@@ -409,7 +409,7 @@ grep -c "OBSERVADO" investigator.md           # esperado: >= 1
 grep -c "Literal error string" investigator.md # esperado: 1
 ```
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 cd "C:/Users/Ivan/Desktop/skill bugfixer"
@@ -425,7 +425,7 @@ git commit -m "feat(ship): investigator separa observado de concluido, estado IN
 **Files:**
 - Create: `C:\Users\Ivan\.claude\agents\planner.md`
 
-- [ ] **Step 1: Escrever o arquivo completo**
+- [x] **Step 1: Escrever o arquivo completo**
 
 ```markdown
 ---
@@ -515,7 +515,7 @@ column, slice 2 makes it not crash".
 Be concise. Evidence, not narration.
 ```
 
-- [ ] **Step 2: Verificar**
+- [x] **Step 2: Verificar**
 
 ```bash
 cd "C:/Users/Ivan/.claude/agents"
@@ -524,7 +524,7 @@ grep -c "independently green" planner.md          # esperado: 1
 grep -c "Open questions" planner.md               # esperado: 1
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 cd "C:/Users/Ivan/Desktop/skill bugfixer"
