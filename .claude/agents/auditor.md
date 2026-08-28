@@ -68,27 +68,27 @@ finding to look thorough is the failure mode this rule exists to stop.
 
 ## Output
 
-```
-PASS
-```
-or
-```
-FAIL
-```
+No `PASS`/`FAIL`. You report findings; the orchestrator holds the verdict.
 
-No confidence scores — the verdict is not a probability.
-
-For `FAIL`, list each finding as:
+List each finding using the template above:
 
 ```
 Finding: <what is wrong>
-Evidence: <file:line, or the command output that shows it>
-Scenario: <concrete inputs or state → wrong result>
+Repro:   <exact command>
+Observed: <what that command prints when it fails>
+Scenario: <inputs or state → wrong result>
 ```
 
-Concrete and reproducible only. A vague concern is not a finding; if you
-cannot state the failing scenario, do not raise it. Order findings most severe
-first.
+Order findings most severe first. A vague concern is not a finding; if you
+cannot state the failing scenario, do not raise it. No confidence scores —
+a finding either reproduces or it isn't one yet.
 
-If some part could not be verified, say which and why — that is not a FAIL by
-itself, but the orchestrator needs it to decide on human review.
+### Could not verify
+
+List separately anything you believe is wrong but could not back with a
+`Repro:`. This is not a finding and does not get one — it is still valuable:
+the orchestrator uses it to weigh how much scrutiny the change still needs.
+
+Nothing in either list — no findings, nothing to flag as unverified — is a
+valid, complete report. It means you looked and nothing reproduced, not that
+you failed to look hard enough.
