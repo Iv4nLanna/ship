@@ -52,14 +52,24 @@ Sempre caminho explícito. Um `git add -A` engole o trabalho não commitado dele
 
 ### O implementer não escreve teste
 
-Depois de cada despacho:
+**Antes** de despachar, guarde o hash do teste:
 
 ```bash
-git diff --name-only | grep -F "<caminho do teste da fatia>"
+sha256sum <caminho do teste da fatia> > <scratch>/teste.sha
 ```
 
-Casou → **rejeite o despacho**. Não conta como verde. Este é o alvo mais óbvio
-de reward hacking do pipeline inteiro.
+Depois que ele voltar:
+
+```bash
+sha256sum -c <scratch>/teste.sha
+```
+
+Não bateu → **rejeite o despacho**. Não conta como verde. Este é o alvo mais
+óbvio de reward hacking do pipeline inteiro.
+
+`git diff --name-only` **não serve para isso** e é uma trava de mentira: com
+`commit_tests: false` o teste mora em `.ai/`, que está no `.git/info/exclude`,
+e o git nunca vai reportá-lo. O hash funciona nos dois modos.
 
 ### Nunca alterar o que os outros consomem
 
@@ -106,7 +116,14 @@ gate agnóstico vira gate de mentira.
 ```bash
 git rev-parse --abbrev-ref HEAD     # está em protected_branches? PARE, peça branch
 git status --porcelain              # sujo fora de ignore_dirty? PARE, pergunte
+pwd; git rev-parse --show-toplevel  # o cwd DESTA sessão é o repo alvo?
 ```
+
+A terceira não é burocracia. `/code-review` e `/security-review` rodam sobre o
+diff do cwd da sessão, não sobre um caminho que você passa. Sessão aberta em
+outro repositório → os dois revisam o diff errado e **passam**, o que é pior do
+que não rodar. Não é o repo alvo → PARE e peça uma sessão aberta nele; os dois
+passos ficam indisponíveis, e indisponível vai para o relatório com esse nome.
 
 ## Fase 1 — Classificação e modo
 
