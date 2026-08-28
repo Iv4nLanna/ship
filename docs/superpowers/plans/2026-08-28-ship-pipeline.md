@@ -1360,13 +1360,13 @@ git commit -m "feat(ship): orquestracao com gate RED de 3 checagens e travas mec
 O primeiro `/ship` de verdade. Use o repositório da Task 6 (o de perfil alto) e
 **um ticket real e pequeno** — não invente um caso de teste.
 
-- [ ] **Step 1: Rodar**
+- [x] **Step 1: Rodar**
 
 ```
 /ship "<cole o ticket do usuário aqui, com o print>"
 ```
 
-- [ ] **Step 2: Conferir os gates, na ordem em que acontecem**
+- [x] **Step 2: Conferir os gates, na ordem em que acontecem**
 
 | momento | o que tem que ser verdade |
 |---|---|
@@ -1382,13 +1382,13 @@ O primeiro `/ship` de verdade. Use o repositório da Task 6 (o de perfil alto) e
 | auditor | achados separados em com/sem repro |
 | fim | **nenhum `git push`, nenhum `gh pr create`** |
 
-- [ ] **Step 3: Conferir o relatório**
+- [x] **Step 3: Conferir o relatório**
 
 `.ai/ship/report.md` tem que declarar o degrau de cada eixo e um dos três
 vereditos. Se declarar "PODE ABRIR O PR", confirme você mesmo que as três
 checagens do gate RED aparecem com evidência — não com afirmação.
 
-- [ ] **Step 4: Conferir o histórico**
+- [x] **Step 4: Conferir o histórico**
 
 ```bash
 git log --oneline -5
@@ -1397,12 +1397,12 @@ git show --stat HEAD
 
 Cada commit deve ficar verde sozinho. Rode o teste em `HEAD~1` e confirme.
 
-- [ ] **Step 5: Se algo falhou**
+- [x] **Step 5: Se algo falhou**
 
 Anote qual gate falhou e por quê em `docs/superpowers/validation/run-01.md`,
 conserte o SKILL.md correspondente, e rode de novo. Não conserte a saída.
 
-- [ ] **Step 6: Commit do registro**
+- [x] **Step 6: Commit do registro**
 
 ```bash
 cd "C:/Users/Ivan/Desktop/skill bugfixer"
