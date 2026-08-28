@@ -90,6 +90,26 @@ If you believe something is wrong but cannot produce the command, say so under
 finding to look thorough is the failure mode this rule exists to stop.
 ```
 
+- [ ] **Step 4b: Reconciliar a seção `## Output`**
+
+O `## Output` herdado do original contradiz a seção nova: manda emitir `PASS` /
+`FAIL` binário e usa o template `Finding: / Evidence: / Scenario:`, **sem
+`Repro:`**. Dois formatos concorrentes no mesmo arquivo, e um portão binário
+que o desenho removeu.
+
+Reescreva `## Output` para:
+
+- **Não** emitir `PASS` nem `FAIL`. O auditor entrega achados; o veredito é do
+  orquestrador, e tem três níveis.
+- Um **único** template: `Finding: / Repro: / Observed: / Scenario:`. O antigo
+  não fica em lugar nenhum.
+- Manter `Could not verify` em destaque — "não consegui verificar X" é
+  informação para o veredito, e é diferente de "achei defeito".
+- Manter: ordenar do mais severo; preocupação sem cenário concreto não é
+  achado; nenhum score de confiança.
+- Dizer explicitamente que **nenhum achado** é resposta certa quando não há nada
+  verificável, e não é falha de esforço.
+
 - [ ] **Step 5: Enfraquecer o gatilho de recall excessivo**
 
 Localizar a linha:
@@ -143,8 +163,11 @@ git commit -m "feat(ship): auditor generico e consultivo, exige repro executavel
 ```bash
 cd "C:/Users/Ivan/.claude/agents"
 cp bug-implementer.md implementer.md
-sed -i 's/bug-contract\.md/task-contract.md/g; s/Bug Implementer/Implementer/g; s/regression test/gate test/g' implementer.md
+sed -i 's/bug-contract\.md/task-contract.md/g; s/bug contract/task contract/g; s/Bug Implementer/Implementer/g; s/regression test/gate test/g; s/Regression test/Gate test/g' implementer.md
 ```
+
+O `Regression test` com maiúscula aparece na seção `## Reporting back` e o `sed`
+é sensível a caixa — daí as duas substituições.
 
 - [ ] **Step 2: Trocar o frontmatter**
 
@@ -224,8 +247,12 @@ git commit -m "feat(ship): implementer recebe FACT, nunca escreve teste"
 ```bash
 cd "C:/Users/Ivan/.claude/agents"
 cp bug-investigator.md investigator.md
-sed -i 's/Bug Investigator/Investigator/g' investigator.md
+sed -i 's/Bug Investigator/Investigator/g; s/bug contract/task contract/g' investigator.md
 ```
+
+A segunda substituição pega a linha 83 (`Return a report the orchestrator can
+turn into the bug contract`), que senão ficaria apontando para um artefato que
+não existe mais.
 
 - [ ] **Step 2: Trocar o frontmatter**
 
