@@ -926,13 +926,13 @@ git commit -m "docs(ship): pipeline.yml de repo sem rede de seguranca, degradaca
 **Files:**
 - Create: `C:\Users\Ivan\.claude\skills\ship\SKILL.md`
 
-- [ ] **Step 1: Criar o diretório**
+- [x] **Step 1: Criar o diretório**
 
 ```bash
 mkdir -p "C:/Users/Ivan/.claude/skills/ship"
 ```
 
-- [ ] **Step 2: Escrever o cabeçalho e as travas**
+- [x] **Step 2: Escrever o cabeçalho e as travas**
 
 Este bloco vem primeiro no arquivo, antes de qualquer fase. As travas são
 verificadas por comando, não lembradas.
@@ -1026,7 +1026,7 @@ escrever. `secrets_never_echo` é necessário e insuficiente — segredo vaza po
 stack trace, diff e trace do Playwright.
 ````
 
-- [ ] **Step 3: Escrever a fase 0 e a classificação**
+- [x] **Step 3: Escrever a fase 0 e a classificação**
 
 ````markdown
 ## Fase 0 — Contrato do repositório
@@ -1101,7 +1101,7 @@ cultura de teste, o risco dominante não é o bug voltar, é **o fix quebrar o
 caminho vizinho que ninguém nunca testou**. O teste do bug não cobre isso.
 ````
 
-- [ ] **Step 4: Escrever o gate RED com as três checagens**
+- [x] **Step 4: Escrever o gate RED com as três checagens**
 
 ````markdown
 ## Por fatia — o loop
@@ -1187,7 +1187,7 @@ lógica destrói a revisão: 200 linhas de reindentação escondendo 3 de
 comportamento.
 ````
 
-- [ ] **Step 5: Escrever as fases 3 a 6**
+- [x] **Step 5: Escrever as fases 3 a 6**
 
 ````markdown
 ## Fase 3 — Gate determinístico
@@ -1327,7 +1327,7 @@ dependências, infraestrutura, diff acima de `slice_budget.hard`.
 ausente por confiança do modelo.**
 ````
 
-- [ ] **Step 6: Verificar**
+- [x] **Step 6: Verificar**
 
 ```bash
 cd "C:/Users/Ivan/.claude/skills/ship"
@@ -1343,7 +1343,7 @@ grep -c "git add -A" SKILL.md                  # esperado: >= 1 (proibido)
 Confirmar manualmente que **não existe** nenhuma instrução que mande executar
 `git push` ou `gh pr create` — só as menções na lista de proibições.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 cd "C:/Users/Ivan/Desktop/skill bugfixer"
