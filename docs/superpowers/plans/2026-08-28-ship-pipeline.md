@@ -808,7 +808,7 @@ runner nativo da linguagem alcançável sem instalar nada.
 Critério de escolha, nesta ordem: tem script de teste que roda > tem manifesto e
 runtime instalado > tem runtime. Registre qual repo usou e por quê.
 
-- [ ] **Step 1: Rodar**
+- [x] **Step 1: Rodar**
 
 Na sessão do Claude Code aberta naquele repositório:
 
@@ -816,7 +816,7 @@ Na sessão do Claude Code aberta naquele repositório:
 /ship-init
 ```
 
-- [ ] **Step 2: Conferir o YAML produzido**
+- [x] **Step 2: Conferir o YAML produzido**
 
 Abrir `.ai/pipeline.yml` e verificar. Os critérios são de **forma**, não de
 valor — valor depende do repo, forma não:
@@ -836,7 +836,7 @@ valor — valor depende do repo, forma não:
 | `ignore_dirty` | todo rastreado que aparece sujo e é local de cada dev | senão o `/ship` trava na primeira execução, todo dia |
 | qualquer campo | **nenhuma credencial literal** | falha crítica se houver |
 
-- [ ] **Step 3: Confirmar que nada foi alterado no repositório**
+- [x] **Step 3: Confirmar que nada foi alterado no repositório**
 
 ```bash
 git status --porcelain
@@ -846,7 +846,7 @@ Esperado: igual ao que era antes de rodar, fora o `.ai/` se ele não tiver ido
 para o exclude. Qualquer manifesto modificado é falha da Task 5 — volte e
 conserte a trava.
 
-- [ ] **Step 4: Registrar o resultado**
+- [x] **Step 4: Registrar o resultado**
 
 Copiar o YAML gerado para este repositório como caso de referência, com uma
 linha no topo dizendo stack e degrau alcançado em cada eixo:
