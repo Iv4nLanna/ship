@@ -543,13 +543,13 @@ git commit -m "feat(ship): agente planner com criterios observaveis e fatiamento
 Esta é a peça que decide se o pipeline inteiro é honesto. Ela **executa** cada
 candidato; não deduz nenhum.
 
-- [ ] **Step 1: Criar o diretório**
+- [x] **Step 1: Criar o diretório**
 
 ```bash
 mkdir -p "C:/Users/Ivan/.claude/skills/ship-init"
 ```
 
-- [ ] **Step 2: Escrever o SKILL.md**
+- [x] **Step 2: Escrever o SKILL.md**
 
 Conteúdo completo:
 
@@ -776,7 +776,7 @@ Depois, em uma frase: qual o veredito máximo que este repositório permite ao
 precisa saber disso antes de usar, não depois da primeira tarefa.
 ````
 
-- [ ] **Step 3: Verificar a estrutura**
+- [x] **Step 3: Verificar a estrutura**
 
 ```bash
 cd "C:/Users/Ivan/.claude/skills/ship-init"
@@ -786,7 +786,7 @@ grep -c "gate: false" SKILL.md                   # esperado: 1
 grep -c "init-agents" SKILL.md                   # esperado: 1
 ```
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 cd "C:/Users/Ivan/Desktop/skill bugfixer"
