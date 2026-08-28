@@ -1,6 +1,7 @@
 # Caso de referência — perfil ALTO (Task 6)
 # repo: site estático Node/HTML, 1 commit, sem suíte de teste
 # regressão: degrau 1 (instrumento próprio, node check.js) · estático: degrau 2 (oxlint) + degrau 3 (node --check, gate:false) · comportamento: degrau 2 (Playwright efêmero)
+# teto declarado: PODE ABRIR, COM RESSALVA (commit_tests=false)
 # gerado por /ship-init em 2026-08-28
 
 stack: site estático (index.html único, JS vanilla, Cloudflare Pages). Playwright 1.62.1 como devDependency.
@@ -22,14 +23,19 @@ typecheck: { check: "node --check check.js", mode: project, gate: false }
   # degrau 3 (parser), gate: false de propósito. Não há tsconfig nem tipos; o
   # único .ts é seed.spec.ts, stub vazio do Playwright. Não existe degrau 1 aqui.
 
-test: { check: "node check.js", mode: project, commit_tests: null }
+test: { check: "node check.js", mode: project, commit_tests: false }
   # degrau 1 — instrumento próprio do repo, declarado como "main" no package.json.
   # Verificado: exit 0, 15 linhas determinísticas (tags balanceadas, var() resolvida,
   # contraste WCAG, gerador de arte).
   # `npm test` NÃO serve: é o stub do `npm init`, sai 1 sempre.
   # Teste de gate novo: `node --test <arquivo>` — node:test é ESTÁVEL no Node 22
   # (verificado: runner roda limpo, 0 testes encontrados).
-  # commit_tests: null → PENDENTE, pergunta ao dono do repo ainda não respondida.
+  #
+  # commit_tests: false — decisão do dono do repo, 2026-08-28. O teste de gate é
+  # escrito em .ai/ship/, roda, e morre com a execução. Nada de teste entra no git.
+  # CONSEQUÊNCIA, declarada junto com a decisão: a única regressão que sobrevive de
+  # uma tarefa para a seguinte é o golden master. Nenhuma correção herda proteção da
+  # anterior, e o teto deste repositório passa a ser PODE ABRIR, COM RESSALVA.
 
 golden:
   mode: project
@@ -99,3 +105,8 @@ secrets_never_echo: []
   # Vale a mesma regra de não ecoar em relatório.
 
 commit_convention: "frase descritiva em português, sem prefixo convencional (n=1: 'Landing page do projeto freelancer')"
+
+# TETO DESTE REPOSITÓRIO: PODE ABRIR, COM RESSALVA.
+# Motivo: commit_tests=false. O instrumento de regressão existe e é bom (check.js,
+# degrau 1), mas nada que o /ship escrever fica versionado. Prova o conserto de hoje,
+# não protege o de amanhã.
