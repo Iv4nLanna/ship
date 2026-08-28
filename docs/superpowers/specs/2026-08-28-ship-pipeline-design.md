@@ -56,6 +56,35 @@ indisponível:
 > **28%** de taxa de geração de teste de reprodução plausível; **16% dos
 > plausíveis testam outra coisa**. https://arxiv.org/abs/2502.01821
 
+Evidência posterior é **pior**, e é ela que sustenta o gate RED de três
+checagens:
+
+> *Dynamic Cogeneration of Bug Reproduction Test in Agentic Program Repair*
+> (https://arxiv.org/abs/2601.19066): dado que já existe um teste candidato —
+> um que **falha no código com bug** — a probabilidade de ele ser plausível é
+> de apenas **0,45 a 0,53**. Ou seja: *"ficou vermelho"* acerta na moeda.
+>
+> O mesmo paper nomeia o mecanismo: **fix-BRT interference** — quando o mesmo
+> agente escreve o teste e a correção, *"o agente às vezes implementa uma
+> correção enviesada para o próprio teste, ou vice-versa"*, e o verde resultante
+> **impede** que ele questione a própria implementação.
+
+> *SWE-Mutation* (https://arxiv.org/abs/2605.22175): suítes geradas por LLM
+> detectam **63,7%** das mutações (Sonnet 4.5) na tarefa de gerar teste, com
+> *verified reproduction rate* de **29,8%** — enquanto o `Pass@1` fica acima de
+> 90%. Correção sintática mascara falha lógica. Trocar teste auto-gerado por
+> teste humano deu **+36,17%** relativo no SWE-bench Verified.
+
+Três consequências diretas de desenho, e nenhuma é opcional:
+
+1. **O implementer nunca escreve o teste.** Não é higiene, é a mitigação de
+   *fix-BRT interference*, que tem mecanismo nomeado e medido.
+2. **Vermelho não é evidência suficiente.** É por isso que existem as checagens
+   2 e 3 do gate RED, não só a 1.
+3. **O golden master não é fallback de segunda classe.** Quando ~29,8% dos
+   testes dirigidos gerados reproduzem de verdade, o instrumento que captura o
+   comportamento atual sem depender de geração acerta mais.
+
 **Characterization test / golden master** (Feathers). Captura o comportamento
 atual do que o diff toca, antes da mudança, e re-executa depois.
 
@@ -81,6 +110,23 @@ Degraus:
 | 4 | runner efêmero fora da árvore | evidência, morre com o run |
 | 5 | nenhum | declarado |
 
+**A escada tem dois eixos, e a versão anterior os confundia.** Descoberto na
+validação do perfil baixo: um golden master de DOM que só roda com Playwright
+instalado no scratch é *degrau 3 no instrumento* e *degrau 4 na origem do
+executor*. Nenhum degrau único descreve isso.
+
+```
+INSTRUMENTO   o que prova           teste dirigido > golden master > nada
+EXECUTOR      de onde ele roda      do projeto > nativo > efêmero > nenhum
+```
+
+**O teto do veredito segue o mais baixo dos dois.** Instrumento excelente com
+executor efêmero não protege a próxima tarefa, porque não sobra nada. E
+`commit_tests: false` rebaixa o eixo do executor **independente de quão bom
+seja o instrumento** — foi exatamente o caso medido no `run-01`: gate test
+específico, provado pelo revert da hunk, e mesmo assim teto em
+`PODE ABRIR, COM RESSALVA`.
+
 ### Estático
 
 | degrau | o que é | é gate? |
@@ -96,6 +142,17 @@ daria o rótulo mais forte ao repositório com a evidência mais fraca.
 
 O gate estático exige a **união** dos degraus disponíveis, não o mais alto.
 
+**Disponível no repo ≠ aplicável ao diff.** Medido nas duas validações: o
+`oxlint` roda limpo num repo Node e é degrau 2 legítimo, mas quando a fatia toca
+só `index.html` ele processa **zero arquivos** — e no repo de HTML puro ele
+reporta `"number_of_files": 0`. Um linter que não lê o tipo de arquivo que a
+fatia mudou **não é gate para aquela fatia**, e registrá-lo como se fosse é a
+forma mais silenciosa de gate de mentira.
+
+Regra: a cada fatia, cruze a extensão dos arquivos do diff com o que a
+ferramenta processa. Não casou → o passo vai ao relatório como *não aplicável a
+esta fatia*, com o motivo. Nunca como verde.
+
 ### Comportamento
 
 | degrau | o que é |
@@ -106,6 +163,26 @@ O gate estático exige a **união** dos degraus disponíveis, não o mais alto.
 
 O degrau 3 **nunca falta**. Sem automação nenhuma, o pipeline ainda entrega o
 roteiro que o usuário vai seguir.
+
+### Golden master de interface: pixel não serve
+
+Medido na validação do perfil baixo, e vale para qualquer página com animação:
+
+```
+playwright screenshot --full-page          → 3 hashes distintos em 3 execuções
+  + --wait-for-timeout=4000                → continua divergindo
+DOM + estilo computado                     → 1 hash em 5 execuções
+```
+
+Duas condições, as duas necessárias, nenhuma óbvia:
+
+1. congelar animação e transição por CSS injetado antes de medir;
+2. **esperar `document.fonts.ready`** — sem isso ~1 medição em 3 sai na fonte de
+   fallback e as larguras mudam por subpixel. Foi a causa do único flaky
+   observado nas validações.
+
+Screenshot continua servindo como **evidência para humano** (o antes/depois do
+relatório). Como gate determinístico, não.
 
 ---
 
@@ -191,14 +268,32 @@ buraco que faz pipeline agnóstico virar gate de mentira.
 
 Três próprios. O resto é delegação para o que já existe.
 
-| agente | papel | modelo |
-|---|---|---|
-| `investigator` | bug: reproduzir, causa raiz, `FACT/HYPOTHESIS/UNKNOWN` | forte |
-| `planner` | feature: critérios de aceitação + fatiamento | forte |
-| `implementer` | menor mudança que verdeja o teste | barato |
-| `auditor` | tentar provar que está errado — **consultivo** | forte |
+| agente | papel | modelo | por quê esse |
+|---|---|---|---|
+| `investigator` | bug: reproduzir, causa raiz, `FACT/HYPOTHESIS/UNKNOWN` | `opus` | FACT errado envenena contrato e implementer; é a decisão de maior alavanca do run |
+| `planner` | feature: critérios de aceitação + fatiamento | `opus` | ambiguidade de produto e fatiamento erram caro e tarde |
+| `implementer` | menor mudança que verdeja o teste | `sonnet` | chega com contrato, FACT, teste vermelho e lista de arquivos — trabalho limitado |
+| `auditor` | tentar provar que está errado — **consultivo** | `sonnet` | todo achado exige comando executado: é verificador com oráculo, não juiz |
 
 `investigator` e `planner` são exclusivos entre si: **nunca mais de 3 num run.**
+
+**O roteamento vive no frontmatter do agente (`model:`), não na cabeça do
+orquestrador.** A primeira execução real rodou os três em Sonnet sem que nada
+reclamasse, porque a spec declarava "forte/barato" só em prosa. Regra de
+desenho: **política que não está num arquivo que a ferramenta lê não é
+política, é intenção.**
+
+O `auditor` em Sonnet é escolha deliberada, não economia. A literatura de
+*LLM-as-judge* é dura — nenhum juiz é uniformemente confiável, e modelos de
+fronteira passam de 50% de erro nos benchmarks difíceis
+(https://www.adaline.ai/blog/llm-as-a-judge-reliability-bias). Mas isso mede
+julgamento **sem oráculo**. Aqui todo achado só conta com `Repro:` executado e
+`Observed:` colado: o veredito é do comando, não do modelo. Medido no `run-01`:
+45 chamadas de ferramenta, zero achados, zero falso positivo.
+
+`implementer` em `sonnet` é o estado medido (55k tokens, diff de 2 linhas, uma
+tentativa). `haiku` é o próximo a medir — com a ressalva da literatura de
+roteamento: *"um roteamento barato errado dispara retrabalho que custa mais"*.
 
 ### Delegações — não reimplementar
 
@@ -242,6 +337,19 @@ depois teria que pegar.
 
 Handoff continua sendo **arquivo**, nunca transcript. O que muda é *qual seção*
 do arquivo cada um recebe.
+
+**Sonegar raciocínio não é sonegar contexto de código.** A causa nº 2 de falso
+positivo em revisão por LLM é o modelo **não conhecer o código** — 32% dos
+casos, contra 37% de comportamento errado não detectado
+(https://arxiv.org/abs/2603.23448). Então o auditor não recebe a racionalização
+do implementer, mas recebe `Glob`, `Grep`, `Read`, `Bash` e a seção *Relevant
+files* do contrato, e é instruído a explorar. Cegá-lo para o repositório
+trocaria um viés (ancoragem) por outro pior (achado inventado por ignorância).
+
+Confirmado na prática: no `run-01` o auditor usou esse acesso para exportar o
+estado pré-mudança com `git show HEAD~1:index.html` numa porta separada, em vez
+de mutar a árvore — e foi assim que conseguiu comparar os dois estados sem
+violar a trava.
 
 ### Orquestrador
 
@@ -545,8 +653,25 @@ qualquer push para branch de QA / homolog / develop / master
 
 ### O implementer não escreve teste
 
-Após cada despacho: `git diff --name-only` contra o caminho do teste da fatia.
-Alterou → **rejeita o despacho**, não conta como GREEN.
+Antes do despacho: `sha256sum <teste> > <scratch>/teste.sha`.
+Depois: `sha256sum -c <scratch>/teste.sha`. Não bateu → **rejeita o despacho**,
+não conta como GREEN.
+
+> **Correção do desenho original, achada por execução.** A spec dizia
+> `git diff --name-only` contra o caminho do teste. Isso é **trava falsa**: com
+> `commit_tests: false` o teste mora em `.ai/`, que está no `.git/info/exclude`
+> — o git nunca reporta o arquivo, o grep nunca casa, e a trava passa sempre.
+> O hash funciona nos dois modos.
+>
+> Segunda trava falsa, mesma causa: `/code-review` e `/security-review` operam
+> sobre o diff do **cwd da sessão**, não sobre um caminho recebido. Sessão
+> aberta em outro repositório → os dois revisam o diff errado e **aprovam**. A
+> fase 0 passou a conferir `git rev-parse --show-toplevel` contra o repo alvo.
+>
+> As duas eram o mesmo modo de falha que esta spec inteira existe para evitar —
+> passo que sempre passa — e **nenhuma das duas era visível relendo o texto**.
+> Só apareceram rodando. Lição de método, não de conteúdo: *toda trava nova
+> precisa de uma execução em que ela deveria disparar.*
 
 A spec de origem dizia "no test edits" em prosa, no prompt do agente. Prosa não
 é trava — e este é o alvo mais óbvio de reward hacking que existe aqui:
@@ -613,11 +738,67 @@ agentes vão ler esses arquivos.
 
 ## Custo de token
 
-Estimativa, não medição: modo direto ~2 despachos; modo completo com 3 fatias
-chega a ~11 despachos frios. A faixa de 300–600k tokens de input só fecha para
-tarefa de uma fatia sem reparo. Anthropic reporta ~15× para sistemas
-multi-agente com fan-out paralelo — formato diferente do nosso pipeline
-sequencial, mas o número serve de teto.
+### Medição, não estimativa (`run-01`)
+
+Bug real, uma fatia, modo COMPLETO, repo de site estático:
+
+```
+investigator    98.141   43%    14 chamadas de ferramenta
+auditor         74.961   33%    45 chamadas
+implementer     55.524   24%     9 chamadas
+------------------------------------------------
+subagentes     228.626
+orquestrador   não instrumentado
+```
+
+Abaixo da faixa estimada de 300–600k, e a estimativa fica mantida como teto até
+haver mais execuções (Task 12).
+
+### A distribuição é invertida em relação ao conselho genérico
+
+A literatura de roteamento mede um agente de código em loop longo: **~30% dos
+tokens em planejamento, ~70% em execução** — e daí o conselho de trocar o
+executor por um modelo barato, com **4× de redução mediana no lado da execução**
+(https://www.morphllm.com/multi-agent-model-routing).
+
+No `/ship` a proporção é **76% investigação + auditoria, 24% implementação**. O
+motivo é estrutural, não acidental: o implementer não explora, não escolhe
+arquivo e não escreve teste — ele chega com contrato, FACT, teste vermelho e
+lista de arquivos. O trabalho caro foi movido de propósito para antes dele.
+
+Consequência prática: **trocar o implementer por um modelo barato economiza
+pouco aqui.** Um implementer 4× mais barato corta ~18% do total. A alavanca real
+é a fase 5.
+
+### O parafuso que sobra: auditar por risco, não por rotina
+
+O auditor custou 33% do run para devolver zero achados. Isso não é desperdício
+— é seguro, e o desenho do gate depende dele. Mas rodá-lo em toda fatia é
+rotina, não decisão. Proposta a medir na Task 12:
+
+```
+audita SEMPRE      diff > slice_budget.soft · alto risco · fatia com reparo
+                   regressão degrau 4 ou 5 (nada versionado sobra)
+audita NUNCA       diff de uma fatia trivial, dentro do orçamento,
+                   com gate RED aprovado nas 3 checagens E golden sem diferença
+```
+
+O argumento a favor: quando o RED passou nas três checagens, o golden não moveu
+e o diff cabe no orçamento, o auditor está procurando o que três gates
+determinísticos já procuraram. O argumento contra: foi exatamente essa
+configuração no `run-01`, e o auditor ainda assim encontrou um overflow real
+entre 820 e 900px — pré-existente, fora do escopo, mas informação que ninguém
+mais ia trazer. **Não decidir isso por estimativa.**
+
+### Desperdício identificado, e o que não é desperdício
+
+| item | veredito |
+|---|---|
+| auditor devolvendo zero achados | **não** é desperdício — é a única fase adversarial; mas merece gatilho por risco |
+| investigator re-derivando medição que o orquestrador já tinha | **não** é desperdício — foi instrução explícita para não ancorar; ancorar era o risco maior |
+| `/code-review` e `/security-review` na sessão | economia real: zero contexto frio |
+| implementer sem exploração | economia real, e é o que inverte a distribuição |
+| passo `mode: null` | zero tokens: não despacha, não improvisa |
 
 **O gargalo real de um prestador não é token, é wall-clock e interrupção.** Por
 isso o modo direto é definido explicitamente, e não como recomendação vaga.
@@ -788,10 +969,55 @@ Fontes que sustentam decisões específicas desta spec:
 - Aider, *Separating code reasoning and editing* —
   https://aider.chat/2024/09/26/architect.html → roteamento de modelo
 
+### Acrescentado após a validação (2026-08-28)
+
+- *Dynamic Cogeneration of Bug Reproduction Test in Agentic Program Repair* —
+  https://arxiv.org/abs/2601.19066 (BRT plausível 35–40% em pass@20; dado um
+  candidato vermelho, só **0,45–0,53** de chance de ser plausível; nomeia
+  *fix-BRT interference*) → o implementer nunca escreve o teste; checagens 2 e 3
+  do gate RED
+- *SWE-Mutation* — https://arxiv.org/abs/2605.22175 (63,7% de detecção de
+  mutação e 29,8% de VRR com `Pass@1` acima de 90%; teste humano dá +36,17%
+  relativo) → golden master promovido a instrumento de primeira classe
+- *Rethinking the Value of Agent-Generated Tests* —
+  https://arxiv.org/abs/2602.07900 (escrever teste é **hábito de processo**, não
+  alavanca de sucesso: intervenção mudou o comportamento em ~65% das tarefas sem
+  efeito estatístico no resultado; desencorajar poupa **32–49% de token de
+  input** por 1,8–2,6% de sucesso) → um único teste dirigido, escrito pelo
+  orquestrador, e nunca teste-por-hábito do implementer
+- *Effective Strategies for Asynchronous SE Agents* (CAID) —
+  https://arxiv.org/abs/2603.21489 (isolamento físico por worktree e integração
+  test-gated; dobrar o orçamento de iteração de um agente só **não** ajuda;
+  paralelismo excessivo piora; multi-agente custa mais sem reduzir wall-clock)
+  → confirma pipeline sequencial com gate, e o teto de 3 agentes por run
+- *Code Review Agent Benchmark* — https://arxiv.org/abs/2603.23448 (falso
+  positivo: 37% comportamento errado não detectado, **32% falta de contexto de
+  código**) → auditor sem raciocínio do implementer, mas **com** acesso ao repo
+- *LLM-as-a-Judge reliability* —
+  https://www.adaline.ai/blog/llm-as-a-judge-reliability-bias (nenhum juiz
+  uniformemente confiável; >50% de erro em benchmarks difíceis; painéis com
+  consenso) → auditor consultivo, e todo achado com `Repro:` executado
+- *Refute-or-Promote: adversarial stage-gated multi-agent review* —
+  https://arxiv.org/abs/2604.19049 (portões sequenciais de refutar/promover têm
+  precisão maior que revisor adversarial único) → convergente com o desenho
+  atual, e é a direção se um dia o auditor virar mais de um
+- Roteamento de modelo, dados de produção —
+  https://www.morphllm.com/multi-agent-model-routing (~30% planejamento / ~70%
+  execução; 4× de redução mediana no lado da execução; COPE: planejador maior
+  melhora executor menor, e o orquestrador tem piso de capacidade) → base da
+  comparação que mostrou a distribuição do `/ship` **invertida** (76/24)
+
 ### Não verificado
 
 - Taxa real de falso positivo/negativo de auditor adversarial LLM sobre diffs
-  reais. Os números acima são proxies. É a maior incerteza remanescente, e é a
-  razão de o auditor ser consultivo em vez de gate.
+  reais. Os números acima são proxies. Uma execução com zero achados e zero
+  falso positivo é n=1, não é taxa. Continua sendo a maior incerteza, e a razão
+  de o auditor ser consultivo em vez de gate.
 - Custo em token de handoff por arquivo vs. transcript.
 - Versão do Playwright que introduziu os Test Agents (a doc não declara).
+- Se `haiku` sustenta o papel de implementer com contrato completo, ou se o
+  retrabalho come a economia.
+- Se o gatilho por risco para a fase 5 perde defeito real. O único dado contra
+  é o achado pré-existente que o auditor trouxe no `run-01` numa fatia que o
+  gatilho teria pulado.
+- Custo do orquestrador. Não instrumentado, e é o único componente sem número.

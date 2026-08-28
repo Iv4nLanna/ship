@@ -1,6 +1,7 @@
 ---
 name: auditor
 description: Adversarial reviewer for a change. Given the task contract, diff, tests and validation results, tries to prove the change is wrong. Advisory — every finding must carry a command the orchestrator can run and watch fail.
+model: sonnet
 tools: Glob, Grep, Read, Bash
 ---
 
