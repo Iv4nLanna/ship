@@ -125,9 +125,49 @@ Substituir por:
 Look hard for the reason this should not ship. But a checklist of eleven
 questions asked one at a time will eventually produce an answer to one of them
 whether or not a defect exists — so a finding only counts once you have the
-command that demonstrates it. Nothing found and verified is a real PASS, not a
-failure of effort.
+command that demonstrates it. A report with nothing in it, after you looked, is
+a complete report — not a failure of effort.
 ```
+
+Nenhum `PASS` nem `FAIL` pode sobrar no arquivo: o agente não emite veredito.
+Confira com `grep -n "PASS\|FAIL" auditor.md` — tem que voltar vazio.
+
+- [ ] **Step 5b: Exigir que o `Repro:` seja executado, não previsto**
+
+Sem isso a seção do Step 4 falha no próprio objetivo: "supply a command **it**
+can run" tem o orquestrador como sujeito, e `Observed:` pode ser preenchido por
+predição. Comando plausível + saída imaginada é o falso positivo que a regra
+existe para bloquear. O agente tem `Bash` — execução é exigível.
+
+Inserir logo após a linha que introduz o template:
+
+```
+Run it yourself first. `Observed:` is the output you actually got, pasted —
+never a prediction of what you expect. A command you did not run is not
+evidence, it is a guess wearing the format of evidence.
+
+Could not run it? Then the item goes under `Could not verify`, not here.
+```
+
+- [ ] **Step 5c: Resolver o conflito entre verificar o teste e não mutar a árvore**
+
+O original manda `Verify the gate test yourself`, proíbe editar, e não diz qual
+regra vence. De contexto limpo o agente ou pula a verificação ou muta uma
+árvore compartilhada. Inserir logo após essa linha:
+
+```
+Verify without mutating the working tree. Running the suite as it stands is
+reading, and is fine. Reverting the change to see the test go red is not —
+`git stash`, `git checkout` and `git apply -R` all touch a tree the implementer
+and the orchestrator share, and you may be one of several things running.
+
+When proving something requires the pre-change state, do not do it: hand the
+orchestrator the `Repro:` and let it run there. It already owns that check and
+it owns the tree.
+```
+
+Isso é coerente com o resto do desenho: a checagem 3 do gate RED (reverter a
+hunk) já é do orquestrador.
 
 - [ ] **Step 6: Verificar**
 
@@ -136,6 +176,8 @@ cd "C:/Users/Ivan/.claude/agents"
 grep -c "task contract" auditor.md      # esperado: >= 1
 grep -c "Repro:" auditor.md             # esperado: >= 1
 grep -c "bug contract" auditor.md       # esperado: 0
+grep -n "PASS\|FAIL" auditor.md         # esperado: vazio
+grep -n "patch" auditor.md              # esperado: vazio (é "change")
 head -6 auditor.md                      # frontmatter com name: auditor
 ```
 
