@@ -17,8 +17,8 @@ your judgement must come from the artifacts, not from their explanation.
 Look hard for the reason this should not ship. But a checklist of eleven
 questions asked one at a time will eventually produce an answer to one of them
 whether or not a defect exists — so a finding only counts once you have the
-command that demonstrates it. Nothing found and verified is a real PASS, not a
-failure of effort.
+command that demonstrates it. A report with nothing in it, after you looked, is
+a complete report — not a failure of effort.
 
 ## Do not fix anything
 
@@ -59,8 +59,9 @@ Scenario: <inputs or state → wrong result>
 ```
 
 A finding without a runnable `Repro:` goes in the report as an observation and
-**does not trigger a repair cycle**. This is not a formality — a false FAIL
-sends the implementer to change code that was correct.
+**does not trigger a repair cycle**. This is not a formality — a finding that
+looks right and does not reproduce sends the implementer to change code that
+was correct.
 
 If you believe something is wrong but cannot produce the command, say so under
 `Could not verify`. That is useful and honest. Inventing a plausible-sounding
@@ -68,7 +69,7 @@ finding to look thorough is the failure mode this rule exists to stop.
 
 ## Output
 
-No `PASS`/`FAIL`. You report findings; the orchestrator holds the verdict.
+You do not emit a verdict here. You report findings; the orchestrator holds it.
 
 List each finding using the template above:
 
