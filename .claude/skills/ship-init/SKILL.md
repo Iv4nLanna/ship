@@ -75,11 +75,11 @@ entradas representativas, serialize a saída para arquivo, e depois da mudança
 chame de novo e faça `diff`.
 
 ```yaml
-# exemplo Node — script no scratch, nada no repo
+# exemplo Node — script em .ai/ship/, que já está fora do git
 golden:
   mode: project
-  record: "node <scratch>/golden.js --out .ai/ship/golden/antes.json"
-  replay: "node <scratch>/golden.js --out .ai/ship/golden/depois.json"
+  record: "node .ai/ship/golden.js --out .ai/ship/golden/antes.json"
+  replay: "node .ai/ship/golden.js --out .ai/ship/golden/depois.json"
   compare: "diff .ai/ship/golden/antes.json .ai/ship/golden/depois.json"
 ```
 
@@ -87,8 +87,8 @@ golden:
 # exemplo .NET Framework — console fora da .sln, referenciando a DLL compilada
 golden:
   mode: ephemeral
-  record: "<scratch>/golden.exe --dll bin/MinhaApp.Negocio.dll --out .ai/ship/golden/antes.json"
-  replay: "<scratch>/golden.exe --dll bin/MinhaApp.Negocio.dll --out .ai/ship/golden/depois.json"
+  record: ".ai/ship/golden.exe --dll bin/MinhaApp.Negocio.dll --out .ai/ship/golden/antes.json"
+  replay: ".ai/ship/golden.exe --dll bin/MinhaApp.Negocio.dll --out .ai/ship/golden/depois.json"
   compare: "fc .ai/ship/golden/antes.json .ai/ship/golden/depois.json"
 ```
 
@@ -108,6 +108,10 @@ protege contra nada — o valor dele é justamente o vizinho.
 Se nenhuma das três formas for possível, diga por quê e caia para o degrau 4.
 
 **Degrau 4 — runner efêmero fora da árvore.** Só quando 1–3 falham.
+
+Golden master que só roda com runner efêmero é degrau 3 no **instrumento** e 4 na
+**origem do executor**. Registre os dois, e faça o teto do veredito seguir o mais
+baixo: nada versionado significa que nenhuma tarefa futura herda a proteção.
 
 **Degrau 5 — nenhum.** Escreva o motivo.
 

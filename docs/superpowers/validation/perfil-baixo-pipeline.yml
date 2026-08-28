@@ -1,0 +1,109 @@
+# Caso de referência — perfil BAIXO (Task 7)
+# repo: site estático HTML+CSS, sem manifesto, sem runtime, 1 commit
+# regressão: degrau 3 no instrumento / 4 no executor (golden de DOM via playwright efêmero) · estático: degrau 2 (html-validate) · comportamento: degrau 2 (Playwright efêmero)
+# teto declarado: PODE ABRIR, COM RESSALVA
+# gerado por /ship-init em 2026-08-28
+
+stack: site estático puro — index.html + style.css, sem manifesto, sem build, deploy Netlify.
+interpreter: null
+  # motivo: o projeto não tem runtime. node v22.14.0 e python 3.11.9 existem na
+  # máquina e são usados só como ferramenta efêmera, nunca como runtime do projeto.
+
+# mode = project | ephemeral | null.  null exige motivo escrito.
+
+format: null
+  # motivo: nenhum formatter no repo. prettier efêmero reescreveria index.html e
+  # style.css inteiros no primeiro run — o diff de uma correção sumiria dentro dele.
+
+lint: { check: "npx --yes html-validate --formatter json index.html", fix: null, mode: ephemeral }
+  # degrau 2, verificado nos dois sentidos: exit 0 no index.html real, e exit 1 com
+  # 3 erros num HTML deliberadamente quebrado. Um linter que só sabe passar não é gate.
+  # JSON traz line/column → dá para escopar pelas linhas do diff.
+  # fix: null — html-validate não tem autofix.
+  # oxlint foi testado e REPROVADO aqui: "number_of_files": 0, não há JS neste repo.
+
+typecheck: null
+  # motivo: não existe compilador nem parser aplicável. `node --check` é para JS e
+  # não há JS; CSS e HTML não têm checador nativo. O degrau 3 do eixo estático não
+  # existe neste repositório — o que sobra é o lint efêmero acima.
+
+test: { check: null, mode: null, commit_tests: null }
+  # motivo: degrau 1 e 2 são inalcançáveis. Não há manifesto, script de teste, nem
+  # runner nativo da linguagem — HTML e CSS não têm um. A regressão deste repo é o
+  # golden master abaixo, e só ele.
+
+golden:
+  mode: ephemeral
+  setup:   "npm install --prefix .ai/ship playwright --no-fund --no-audit"
+  serve:   "python -m http.server 8770"
+  record:  "NODE_PATH=.ai/ship/node_modules node .ai/ship/golden.js http://localhost:8770/index.html .ai/ship/golden/antes.json"
+  replay:  "NODE_PATH=.ai/ship/node_modules node .ai/ship/golden.js http://localhost:8770/index.html .ai/ship/golden/depois.json"
+  compare: "diff .ai/ship/golden/antes.json .ai/ship/golden/depois.json"
+  # instrumento: golden master (degrau 3) executado por runner efêmero (degrau 4).
+  # Captura 80 elementos: tag, id, classe, texto, href/src e 11 estilos computados.
+  # O teto do veredito segue o degrau mais baixo dos dois — nada aqui é versionado.
+  #
+  # SCREENSHOT FOI TESTADO E REPROVADO como golden: `playwright screenshot
+  # --full-page` deu 3 hashes distintos em 3 execuções, e continuou divergindo com
+  # --wait-for-timeout=4000. style.css tem 11 ocorrências de animation/transition.
+  # Pixel não serve de gate nesta página.
+  #
+  # Determinismo do golden atual: verificado, 5 execuções, hash idêntico. Exigiu
+  # congelar animação por CSS injetado E esperar `document.fonts.ready` — sem o
+  # segundo, ~1 execução em 3 mede a largura na fonte de fallback.
+
+coverage: null
+  # motivo: não há teste para cobrir, e não há código instrumentável.
+
+e2e: { check: "npx playwright test --config <scratch>/playwright.config.ts", mode: ephemeral, when: "index.html|style.css" }
+  # degrau 2 — Playwright 1.62.1 via npx, chromium já em cache (verificado).
+  # O projeto não tem E2E nenhum. Config e specs no scratch; nunca `init-agents` aqui.
+
+security: { check: "/security-review", when: "netlify.toml|index.html" }
+  # netlify.toml define o redirect catch-all (/* → /index.html, 200). Mexer ali
+  # muda o roteamento do site publicado.
+
+docs: null
+  # motivo: não há README, ARCHITECTURE nem qualquer doc no repositório.
+
+conventions:
+  docs: []
+  exemplars: ["index.html", "style.css"]
+
+app:
+  start: "python -m http.server 8770"   # verificado: HTTP 200 em /index.html
+  url:   "http://localhost:8770"
+  requires: []
+  # file:// NÃO serve: o caminho do repo tem acento ("portifólio") e o Chromium
+  # falha ao navegar pela URL que o Git Bash monta. Servir por HTTP é obrigatório.
+
+qa:
+  kind: web
+  auth: none
+  storage_state: null   # motivo: não há login
+  seed: null            # motivo: página estática, sem dado
+  trace: auto           # auth == none → trace pode ficar ligado
+
+slice_budget:
+  soft: 40              # default: 1 commit no histórico, sem mediana para medir
+  hard: 150
+  counts: production
+
+protected_branches: [main]
+  # única branch remota (origin/main), e HEAD está nela. O /ship vai exigir branch
+  # nova na fase 0.
+
+ignore_dirty:
+  - netlify.toml
+  # untracked permanente, presente antes do init.
+
+secrets_never_echo: []
+  # git grep por password/senha/secret/token/api_key/Bearer: zero ocorrências.
+
+commit_convention: "frase descritiva em português, sem prefixo convencional (n=1: 'Primeiro commit: Adicionando arquivos do portfolio')"
+
+# TETO DESTE REPOSITÓRIO: PODE ABRIR, COM RESSALVA.
+# Regressão não passa de golden master efêmero — nada fica versionado, nenhuma
+# mudança futura herda proteção desta. Estático tem só o lint de HTML. O que este
+# pipeline consegue provar aqui é "não mudou o que eu não queria mudar", nunca
+# "está correto".
