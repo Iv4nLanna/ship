@@ -90,7 +90,7 @@ Degraus:
 | 3 | checagem de sintaxe nativa (`node --check`, `py_compile`, `php -l`) | **não** — é parser, não análise |
 | 4 | nenhum | — |
 
-O degrau 3 **não autoriza `READY` sozinho**. Um parser confirma que o arquivo
+O degrau 3 **não autoriza `PODE ABRIR O PR` sozinho**. Um parser confirma que o arquivo
 lê; não diz nada sobre correção. Tratá-lo como gate inverteria a garantia:
 daria o rótulo mais forte ao repositório com a evidência mais fraca.
 
@@ -416,7 +416,7 @@ Três regras que fazem o commit ser atômico de verdade:
 
 ## O auditor é consultivo
 
-`auditor: PASS/FAIL` **não é condição de `READY`**. A razão é medida:
+`auditor: PASS/FAIL` **não é condição de `PODE ABRIR O PR`**. A razão é medida:
 
 > Tyen et al. (Google Research): GPT-4 acerta **52,87%** ao localizar erro de
 > raciocínio. E o mecanismo: *"If each generation call has some probability of
@@ -577,10 +577,26 @@ Um hit = **STOP + `git checkout --` naqueles caminhos**. A trava reverte o que
 ela mesma proíbe; parar deixando a árvore mexida transfere o problema para o
 Ivan, que é o oposto do que ela existe para fazer.
 
-**A linha não é "instalar", é "deixar rastro".** Ferramenta efêmera é
-permitida: `npx --yes`, `dotnet tool install --tool-path <scratch>`, `uvx`,
-`go run tool@ver`. Restaurar é permitido: `npm ci`, `dotnet restore`,
-`go mod download`. `npm install` puro **não** — pode reescrever o lock.
+**A linha não é "instalar", é "deixar rastro no repositório."**
+
+Baixar ferramenta que roda só na máquina é **livre, e não se pergunta**:
+
+```
+npx --yes <qualquer coisa>          npx playwright install (browsers)
+dotnet tool install --tool-path <scratch>
+uvx · pipx run · go run tool@ver
+```
+
+Vale especialmente para CLI com IA — Playwright CLI e seus agentes são o caso
+central. Nada disso toca manifesto, lockfile ou árvore de trabalho: vive em
+cache global ou no scratch. Hesitar aqui só torna o pipeline mais fraco sem
+proteger nada.
+
+Restaurar também é livre: `npm ci`, `dotnet restore`, `go mod download` —
+respeitam o lockfile. `npm install` puro **não**, porque pode reescrevê-lo.
+
+O que continua proibido é só o que os outros devs e a CI passariam a consumir:
+a lista negada acima.
 
 ### Nunca vazar segredo
 
@@ -650,31 +666,30 @@ editar o `.gitignore` do repo.
 
 ## Veredito — três níveis
 
-O problema do binário: em repositório sem capacidade de regressão, `HUMAN
-REVIEW` seria constante. Sinal constante tem zero bits, e é o mesmo rótulo dos
-casos em que há problema de verdade — em três execuções o leitor aprende a
-ignorar a linha.
+O nome do veredito diz **o que fazer**, não o estado interno do pipeline. Quem
+lê está decidindo uma coisa só: abro o PR agora ou não?
 
 ```
-READY FOR REVIEW      o repositório permite prova forte, e ela foi obtida:
-                      regressão degrau 1 ou 2 com RED validado pelas 3 checagens,
-                      gate estático degrau 1 ou 2, testes existentes verdes,
-                      evidência de comportamento quando o diff toca tela,
-                      sem alto risco.
+PODE ABRIR O PR            o repositório permite prova forte, e ela veio:
+                           regressão degrau 1 ou 2 com RED validado pelas
+                           3 checagens, estático degrau 1 ou 2, testes
+                           existentes verdes, evidência de comportamento
+                           quando o diff toca tela, sem alto risco.
 
-VERIFICADO NO TETO    tudo que ESTE repositório permite provar foi provado,
-                      e nada falhou.
-                      Teto declarado por eixo, ex.:
-                        regressão: degrau 3 (golden master)
-                        estático:  degrau 1 (msbuild)
-                        comportamento: degrau 3 (roteiro manual)
-                      Diz o que falta e por que falta — capacidade, não defeito.
+PODE ABRIR, COM RESSALVA   nada falhou. Só que este repositório não permite
+                           provar tudo, e o teto está escrito:
+                             regressão:     degrau 3 (golden master)
+                             estático:      degrau 1 (msbuild)
+                             comportamento: degrau 3 (roteiro manual)
+                           A ressalva é falta de capacidade, não defeito.
 
-HUMAN REVIEW          algo FALHOU, ficou incerto, ou é alto risco.
+NÃO ABRA AINDA             algo FALHOU, ficou incerto, ou é alto risco.
 ```
 
-Com isso `HUMAN REVIEW` volta a significar *problema*, e não *ausência de
-capacidade* — que era o defeito da versão binária.
+O problema da versão binária anterior: em repositório sem capacidade de
+regressão, o rótulo de alerta seria constante — e sinal constante tem zero
+bits. Com três níveis, `NÃO ABRA AINDA` volta a significar *problema*, e não
+*ausência de capacidade*.
 
 Alto risco: autenticação, autorização, banco/migration, API pública,
 dependências, infraestrutura, diff acima do `hard` budget.
