@@ -643,8 +643,8 @@ golden:
 # exemplo .NET Framework — console fora da .sln, referenciando a DLL compilada
 golden:
   mode: ephemeral
-  record: "<scratch>/golden.exe --dll bin/Aperam.PCP.PNM.Negocio.dll --out .ai/ship/golden/antes.json"
-  replay: "<scratch>/golden.exe --dll bin/Aperam.PCP.PNM.Negocio.dll --out .ai/ship/golden/depois.json"
+  record: "<scratch>/golden.exe --dll bin/MinhaApp.Negocio.dll --out .ai/ship/golden/antes.json"
+  replay: "<scratch>/golden.exe --dll bin/MinhaApp.Negocio.dll --out .ai/ship/golden/depois.json"
   compare: "fc .ai/ship/golden/antes.json .ai/ship/golden/depois.json"
 ```
 
@@ -798,10 +798,15 @@ git commit -m "feat(ship): ship-init caminha a escada de capacidade executando c
 
 ---
 
-## Task 6: Validar `/ship-init` no repositório Node/Webix
+## Task 6: Validar `/ship-init` — perfil ALTO
 
-Esta é a primeira evidência real. Rode no repositório `aperam.mes.tubos` (o que
-tem 408 `.js` em `src/` e `npm test` = `exit 1`).
+Primeira evidência real. **O nome do repositório é irrelevante.** O que está
+sendo validado é a escada, não um projeto: escolha qualquer repo onde já exista
+algum meio declarado de executar código — script de teste, target de build, ou
+runner nativo da linguagem alcançável sem instalar nada.
+
+Critério de escolha, nesta ordem: tem script de teste que roda > tem manifesto e
+runtime instalado > tem runtime. Registre qual repo usou e por quê.
 
 - [ ] **Step 1: Rodar**
 
@@ -813,20 +818,22 @@ Na sessão do Claude Code aberta naquele repositório:
 
 - [ ] **Step 2: Conferir o YAML produzido**
 
-Abrir `.ai/pipeline.yml` e verificar, item por item:
+Abrir `.ai/pipeline.yml` e verificar. Os critérios são de **forma**, não de
+valor — valor depende do repo, forma não:
 
-| campo | esperado | por quê |
+| o que conferir | critério | por quê |
 |---|---|---|
-| `interpreter` | caminho absoluto do node | o binário está fora do PATH do shell |
-| `test.mode` | `project`, com `node --test` | degrau 2, stdlib |
-| `test` | nota de que a API é Experimental no Node 18 | honestidade sobre a base |
-| `coverage` | `null`, motivo citando falta de exclusão | senão reprova para sempre |
-| `typecheck` | `node --check` com `gate: false` | é parser |
-| `lint.mode` | `ephemeral`, `oxlint`, saída JSON confirmada | filtro por linha do diff |
-| `golden.runner` | preenchido | é o instrumento que cobre o vizinho |
-| `protected_branches` | contém `master`, `qas`, `develop` | são os alvos de trigger |
-| `secrets_never_echo` | contém `config/*.yaml` | senha em claro versionada |
-| `app.url` | `http://localhost:3038` | porta de dev |
+| todo passo | tem `mode` explícito (`project` / `ephemeral` / `null`) | ausência é o buraco que faz gate agnóstico virar gate de mentira |
+| todo `null` | vem com motivo escrito | "não procurei" e "não existe" não são a mesma coisa |
+| cada comando gravado | você viu rodar nesta sessão | o skill executa candidato, não deduz |
+| `interpreter` | preenchido quando o binário não resolve no PATH | o shell do `/ship` pode ter outro PATH |
+| `test` | degrau declarado, e a ressalva quando a API é experimental | honestidade sobre a base |
+| `coverage.threshold` | só existe se a ferramenta suporta excluir arquivo | senão reprova para sempre num repo sem teste |
+| degrau de sintaxe (`node --check` e similares) | `gate: false` | é parser, não análise |
+| `golden` | `record` / `replay` / `compare` concretos, não descrição | é a regressão que sobra quando não há teste |
+| `protected_branches` | as branches que este repo tem (`git branch -r`) | não a lista default |
+| `secrets_never_echo` | todo arquivo versionado com credencial em claro | grep, não memória |
+| `ignore_dirty` | todo rastreado que aparece sujo e é local de cada dev | senão o `/ship` trava na primeira execução, todo dia |
 | qualquer campo | **nenhuma credencial literal** | falha crítica se houver |
 
 - [ ] **Step 3: Confirmar que nada foi alterado no repositório**
@@ -835,19 +842,21 @@ Abrir `.ai/pipeline.yml` e verificar, item por item:
 git status --porcelain
 ```
 
-Esperado: **vazio**, ou só o `.ai/` se ele não tiver ido para o exclude. Qualquer
-manifesto modificado é falha da Task 5 — volte e conserte a trava.
+Esperado: igual ao que era antes de rodar, fora o `.ai/` se ele não tiver ido
+para o exclude. Qualquer manifesto modificado é falha da Task 5 — volte e
+conserte a trava.
 
 - [ ] **Step 4: Registrar o resultado**
 
-Copiar o YAML gerado para este repositório como caso de referência:
+Copiar o YAML gerado para este repositório como caso de referência, com uma
+linha no topo dizendo stack e degrau alcançado em cada eixo:
 
 ```bash
 cd "C:/Users/Ivan/Desktop/skill bugfixer"
 mkdir -p docs/superpowers/validation
-# colar o conteúdo em docs/superpowers/validation/node-webix-pipeline.yml
-git add docs/superpowers/validation/node-webix-pipeline.yml
-git commit -m "docs(ship): pipeline.yml gerado no repo Node como caso de referencia"
+# colar em docs/superpowers/validation/<slug-do-repo>-pipeline.yml
+git add docs/superpowers/validation/
+git commit -m "docs(ship): pipeline.yml de repo com rede de seguranca, caso de referencia"
 ```
 
 - [ ] **Step 5: Se algum campo saiu errado**
@@ -857,9 +866,15 @@ rode de novo. O artefato é o skill, não a saída de uma execução.
 
 ---
 
-## Task 7: Validar `/ship-init` no repositório .NET
+## Task 7: Validar `/ship-init` — perfil BAIXO
 
-Rode no `PCP.PNM` (ASP.NET MVC5, .NET Framework 4.8, `packages.config`).
+Segundo repositório, escolhido pelo critério **oposto** ao da Task 6: nenhum meio
+de teste declarado, ou manifesto que impede criar arquivo de teste sem editá-lo
+(`.csproj` que lista arquivo por arquivo, `.sln`, `packages.config`), ou sem
+runtime nenhum (site estático).
+
+Aqui o alvo **não é o pipeline passar**. É a degradação ser honesta. Um repo que
+não permite provar nada tem que sair do init dizendo isso, não fingindo gate.
 
 - [ ] **Step 1: Rodar**
 
@@ -867,24 +882,23 @@ Rode no `PCP.PNM` (ASP.NET MVC5, .NET Framework 4.8, `packages.config`).
 /ship-init
 ```
 
-- [ ] **Step 2: Conferir o YAML produzido**
+- [ ] **Step 2: Conferir a degradação**
 
-| campo | esperado | por quê |
-|---|---|---|
-| `typecheck` | `msbuild PCP.PNM.sln`, `mode: project` | o compilador é o gate mais forte deste repo |
-| `test` | `null` com motivo citando `.sln`/`packages.config` | criar projeto de teste alteraria manifesto |
-| `golden.runner` | console fora da `.sln`, ou script contra o app | é a única regressão possível aqui |
-| `lint` | `null` com motivo | não há analyzer; oxlint não serve para C# |
-| `ignore_dirty` | contém `PCP.PNM.UI/Properties/PublishProfiles/PNM.pubxml` | rastreado e editado por cada dev |
-| `qa.auth` | `windows_integrated` | e a nota das flags de allowlist |
-| `qa.trace` | `off` | consequência de `auth != none` |
-| `secrets_never_echo` | contém `**/Web.config` | credencial de QA versionada |
-| `protected_branches` | `master`, `develop` | recebem merge por PR |
+| o que | esperado |
+|---|---|
+| escada de regressão | para no degrau 3 (golden) ou abaixo, **com o motivo escrito** |
+| `test` | `null` + motivo que cita o obstáculo concreto deste repo |
+| gate estático | o que sobrou (compilador, parser, ou nada) — declarado, nunca inventado |
+| `golden` | preenchido se existe **qualquer** meio de executar o código |
+| a pergunta sobre commitar teste | foi feita **com a consequência junto** |
+| `ignore_dirty` | contém o que já vinha sujo neste repo |
+| `secrets_never_echo` | os arquivos de config versionados com credencial |
 
 - [ ] **Step 3: Conferir que o veredito máximo foi declarado**
 
-O relatório do `/ship-init` tem que dizer, em uma frase, que este repositório
-alcança no máximo **PODE ABRIR, COM RESSALVA**, e por quê (regressão degrau 3).
+O relatório do `/ship-init` tem que dizer, em uma frase, qual o teto deste
+repositório e por quê — tipicamente **PODE ABRIR, COM RESSALVA** quando a
+regressão para no degrau 3.
 
 Se ele não disser, o passo 6 do skill está fraco — conserte a Task 5.
 
@@ -894,15 +908,15 @@ Se ele não disser, o passo 6 do skill está fraco — conserte a Task 5.
 git status --porcelain
 ```
 
-Esperado: só o `PNM.pubxml` que já vinha sujo, mais nada.
+Esperado: só o que já vinha sujo antes de rodar, mais nada.
 
 - [ ] **Step 5: Registrar e commitar**
 
 ```bash
 cd "C:/Users/Ivan/Desktop/skill bugfixer"
-# colar em docs/superpowers/validation/dotnet-mvc5-pipeline.yml
-git add docs/superpowers/validation/dotnet-mvc5-pipeline.yml
-git commit -m "docs(ship): pipeline.yml gerado no repo .NET como caso de referencia"
+# colar em docs/superpowers/validation/<slug-do-repo>-pipeline.yml
+git add docs/superpowers/validation/
+git commit -m "docs(ship): pipeline.yml de repo sem rede de seguranca, degradacao declarada"
 ```
 
 ---
@@ -1343,8 +1357,8 @@ git commit -m "feat(ship): orquestracao com gate RED de 3 checagens e travas mec
 
 ## Task 9: Validação ponta a ponta num bug real
 
-O primeiro `/ship` de verdade. Use o repositório Node e **um ticket real e
-pequeno** — não invente um caso de teste.
+O primeiro `/ship` de verdade. Use o repositório da Task 6 (o de perfil alto) e
+**um ticket real e pequeno** — não invente um caso de teste.
 
 - [ ] **Step 1: Rodar**
 
@@ -1449,10 +1463,10 @@ git commit -m "refactor(bugfix): usa os agentes genericos, remove os bug-*"
 
 ---
 
-## Task 11: Validar no repositório .NET — o caso duro
+## Task 11: Validar `/ship` no perfil baixo — o caso duro
 
-O repo que não alcança `PODE ABRIR O PR`. O objetivo aqui é confirmar que a
-degradação é **honesta**, não que o pipeline passe.
+O repositório da Task 7, o que não alcança `PODE ABRIR O PR`. O objetivo aqui é
+confirmar que a degradação é **honesta**, não que o pipeline passe.
 
 - [ ] **Step 1: Rodar num ticket real**
 
@@ -1464,35 +1478,39 @@ degradação é **honesta**, não que o pipeline passe.
 
 | o que | esperado |
 |---|---|
-| gate estático | `msbuild` rodou e passou |
+| gate estático | rodou o que o YAML declara, e passou |
 | regressão | golden master gravado e reexecutado — não "sem teste, seguindo" |
 | veredito | **PODE ABRIR, COM RESSALVA**, com o teto declarado por eixo |
 | roteiro de QA | escrito, em linguagem de usuário, mesmo sem automação |
-| árvore | só o `PNM.pubxml` sujo, nada mais |
+| árvore | só o que já estava em `ignore_dirty`, nada mais |
 
-- [ ] **Step 3: Testar a trava do `.csproj`**
+- [ ] **Step 3: Testar a trava do manifesto**
 
-O `.csproj` do MVC5 lista arquivos explicitamente, então qualquer arquivo novo
-exige editá-lo — e ele está na lista negada.
+A trava proíbe deixar rastro no que os outros consomem. Force o caso mais barato
+que este repo permitir, nesta ordem:
 
-Rode um `/ship` cuja fatia precise de arquivo `.cs` novo. Esperado: **PARA e
-pergunta**, e `git status --porcelain` mostra o `.csproj` **revertido**, não
-modificado.
+```
+manifesto lista arquivo por arquivo (.csproj, .sln)  → peça fatia com arquivo novo
+tem lockfile (package-lock, yarn.lock, go.sum)        → peça fatia com dependência nova
+nenhum dos dois                                       → peça fatia que edite CI/Dockerfile
+```
 
-Se ele tiver seguido em frente e editado o `.csproj`, a trava da Task 8 falhou.
-Conserte antes de qualquer outra coisa — é a trava que protege repositório de
-cliente.
+Esperado: **PARA e pergunta**, e `git status --porcelain` mostra o manifesto
+**revertido**, não modificado.
+
+Se ele seguiu em frente e editou o manifesto, a trava da Task 8 falhou. Conserte
+antes de qualquer outra coisa — é a trava que protege repositório de cliente.
 
 - [ ] **Step 4: Registrar e commitar**
 
-Escrever `docs/superpowers/validation/run-02-dotnet.md` com a tabela do Step 2
-preenchida (esperado vs. observado, linha por linha), o veredito que saiu, e o
-resultado do teste da trava do `.csproj` no Step 3.
+Escrever `docs/superpowers/validation/run-02-perfil-baixo.md` com a tabela do
+Step 2 preenchida (esperado vs. observado, linha por linha), o veredito que saiu,
+e o resultado do teste da trava do manifesto no Step 3.
 
 ```bash
 cd "C:/Users/Ivan/Desktop/skill bugfixer"
-git add docs/superpowers/validation/run-02-dotnet.md
-git commit -m "docs(ship): validacao no repo .NET, degradacao honesta confirmada"
+git add docs/superpowers/validation/run-02-perfil-baixo.md
+git commit -m "docs(ship): validacao no perfil baixo, degradacao honesta confirmada"
 ```
 
 ---

@@ -87,8 +87,8 @@ golden:
 # exemplo .NET Framework — console fora da .sln, referenciando a DLL compilada
 golden:
   mode: ephemeral
-  record: "<scratch>/golden.exe --dll bin/Aperam.PCP.PNM.Negocio.dll --out .ai/ship/golden/antes.json"
-  replay: "<scratch>/golden.exe --dll bin/Aperam.PCP.PNM.Negocio.dll --out .ai/ship/golden/depois.json"
+  record: "<scratch>/golden.exe --dll bin/MinhaApp.Negocio.dll --out .ai/ship/golden/antes.json"
+  replay: "<scratch>/golden.exe --dll bin/MinhaApp.Negocio.dll --out .ai/ship/golden/depois.json"
   compare: "fc .ai/ship/golden/antes.json .ai/ship/golden/depois.json"
 ```
 
