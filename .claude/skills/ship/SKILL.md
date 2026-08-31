@@ -115,7 +115,7 @@ gate agnóstico vira gate de mentira.
 
 ```bash
 git rev-parse --abbrev-ref HEAD     # está em protected_branches? PARE, peça branch
-git status --porcelain              # sujo fora de ignore_dirty? PARE, pergunte
+git status --porcelain | grep -vE "<caminhos de ignore_dirty, unidos por barra vertical>"
 pwd; git rev-parse --show-toplevel  # o cwd DESTA sessão é o repo alvo?
 ```
 
@@ -124,6 +124,11 @@ diff do cwd da sessão, não sobre um caminho que você passa. Sessão aberta em
 outro repositório → os dois revisam o diff errado e **passam**, o que é pior do
 que não rodar. Não é o repo alvo → PARE e peça uma sessão aberta nele; os dois
 passos ficam indisponíveis, e indisponível vai para o relatório com esse nome.
+
+O `grep -v` da segunda linha não é estética. Em repo legado com `bin/`, `obj/`,
+`.vs/` e publish profiles fora do `.gitignore`, o porcelain cru despeja centenas
+de linhas **no seu contexto** — e é o seu contexto que guarda o contrato, o
+golden e o resultado de cada gate. `ignore_dirty` vazio → rode sem o `grep`.
 
 ## Fase 1 — Classificação e modo
 
@@ -181,6 +186,18 @@ tocar.
 Isso não é opcional quando a regressão está no degrau 3 ou abaixo: em repo sem
 cultura de teste, o risco dominante não é o bug voltar, é **o fix quebrar o
 caminho vizinho que ninguém nunca testou**. O teste do bug não cobre isso.
+
+**Grave o retrato onde o diff vive, nunca num default.** O golden enxerga só a
+superfície que foi gravada: escopo do retrato = escopo da proteção, e fora dele
+o silêncio dele não é evidência de nada.
+
+Medido: o golden do perfil baixo grava `1280x800` numa URL só, e o bug do
+`run-01` vivia em **360px**. O instrumento vendido como detector de dano
+colateral seria cego ao próprio defeito que a validação encontrou.
+
+Antes de gravar, cruze as rotas, telas e viewports do `golden.record` com o que
+a fatia toca. Não cobriu → estenda o `record`, ou registre no relatório que
+aquela superfície ficou **sem instrumento de regressão**. Nunca como coberta.
 
 ---
 
@@ -289,6 +306,21 @@ Ordem barato → caro. Fail-fast economiza tempo e token.
 
 `format --check` não existe: o `--fix` já corrige tudo que detecta.
 
+**Saída filtrada, em todo passo.** Quem lê essa saída é você, o mesmo contexto
+que segura o contrato, o golden e o veredito. Um build de .NET Framework despeja
+centenas de linhas de warning e empurra o contrato para fora da janela.
+
+```bash
+git diff --stat                       # SEMPRE antes de git diff
+msbuild -v:q -clp:ErrorsOnly          # .NET: só as linhas de erro
+dotnet build -v:q                     # idem
+<runner> --reporter dot               # nunca o reporter verbose
+<comando> 2>&1 | tail -30             # quando a ferramenta não tiver flag
+```
+
+**Só o que falhou entra inteiro.** Passo verde entra no relatório como uma
+linha: nome, status e SHA quando houver.
+
 Passo com `mode: null` no YAML é **pulado e registrado no relatório com o motivo
 que o `/ship-init` escreveu** — nunca substituído por um comando que você
 inventou. Passo com `gate: false` roda e informa, mas não reprova.
@@ -364,7 +396,8 @@ executável entra no caminho crítico.
 
 ## Fase 6 — Relatório e parada
 
-Escreva `.ai/ship/report.md` e **PARE**.
+Escreva `.ai/ship/report.md`, acrescente uma linha ao log de eventos (seção
+"Observabilidade", no fim deste arquivo) e **PARE**.
 
 ```markdown
 # Relatório /ship
@@ -421,3 +454,37 @@ dependências, infraestrutura, diff acima de `slice_budget.hard`.
 
 **Separe o que foi provado do que foi inferido. Nunca substitua evidência
 ausente por confiança do modelo.**
+
+---
+
+## Observabilidade — log de eventos
+
+`report.md` é por repositório, sobrescrito a cada run, nunca commitado — não
+dá para ver tendência entre runs. Ao final da fase 6, acrescente **uma** linha
+a `~/.claude/ship-log/events.jsonl` (local desta máquina, fora de qualquer
+repo de cliente, decisão do dono em 2026-08-30). Só os campos com valor real:
+
+Uma linha JSON, sem quebra, direto no arquivo final — nunca via `/tmp`, que
+pode não sobreviver entre comandos:
+
+```bash
+mkdir -p ~/.claude/ship-log
+cat >> ~/.claude/ship-log/events.jsonl <<'JSON'
+{"ts":"<ISO 8601>","run_id":"<8 chars>","repo":"<nome do diretório, nunca o caminho>","ticket_type":"bug|feature","profile":{"regressao":"N","estatico":"N","comportamento":"N"},"gate_red_passed":true,"tokens":{"investigator":null,"planner":null,"implementer":null,"auditor":null,"orchestrator":null},"auditor_findings":{"com_repro":0,"sem_repro":0},"flaky":0,"veredito":"PODE ABRIR O PR|PODE ABRIR, COM RESSALVA|NÃO ABRA AINDA"}
+JSON
+```
+
+Nunca dado de cliente além do nome do repo. `tokens.orchestrator` fica `null`
+até a sessão principal ser instrumentada.
+
+**Correção tardia** — algo que só se confirma depois do merge (achado do
+auditor que era falso positivo, regressão que o golden não pegou): mais uma
+linha, ligada pelo `run_id`, mesmo fora de sessão:
+
+```bash
+echo '{"type":"feedback","run_id":"<do evento original>","note":"<uma frase>"}' >> ~/.claude/ship-log/events.jsonl
+```
+
+Consulta é sob demanda, quando quiser mesmo — peça uma linha de Python que lê
+o JSONL. Não vale manter exemplo pronto aqui: o arquivo é pequeno e cada
+pergunta é diferente.
