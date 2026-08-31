@@ -110,6 +110,20 @@ Degraus:
 | 4 | runner efêmero fora da árvore | evidência, morre com o run |
 | 5 | nenhum | declarado |
 
+**Limite do degrau 3 — a cobertura é a do retrato, não a do diff.** O golden
+master enxerga apenas a superfície que foi gravada. Fora dela ele é cego, e o
+silêncio dele não é evidência de nada.
+
+Isso importa porque é justamente no risco que ele deveria cobrir — regressão
+sutil no caminho vizinho — que a fraqueza aparece. Medido nos próprios
+artefatos deste projeto: o golden do perfil baixo grava `1280x800` numa URL só,
+e o bug do `run-01` vivia em **360px**. O instrumento vendido como detector de
+dano colateral seria cego ao defeito que a validação encontrou.
+
+Regra que sai daqui: gravar o `record` nas rotas e viewports que o **diff**
+toca, nunca num default. Superfície não coberta vai ao relatório como *sem
+instrumento de regressão* — nunca como coberta.
+
 **A escada tem dois eixos, e a versão anterior os confundia.** Descoberto na
 validação do perfil baixo: um golden master de DOM que só roda com Playwright
 instalado no scratch é *degrau 3 no instrumento* e *degrau 4 na origem do
@@ -862,7 +876,9 @@ PODE ABRIR, COM RESSALVA   nada falhou. Só que este repositório não permite
                              regressão:     degrau 3 (golden master)
                              estático:      degrau 1 (msbuild)
                              comportamento: degrau 3 (roteiro manual)
-                           A ressalva é falta de capacidade, não defeito.
+                           A ressalva é falta de capacidade, não defeito —
+                           e no degrau 3 ela diz também que a cobertura é a do
+                           retrato gravado, não a da superfície da mudança.
 
 NÃO ABRA AINDA             algo FALHOU, ficou incerto, ou é alto risco.
 ```

@@ -1468,6 +1468,9 @@ git commit -m "refactor(bugfix): usa os agentes genericos, remove os bug-*"
 O repositório da Task 7, o que não alcança `PODE ABRIR O PR`. O objetivo aqui é
 confirmar que a degradação é **honesta**, não que o pipeline passe.
 
+Steps 1, 2 e 4 rodam nele. **O Step 3 exige outro repositório** — o motivo está
+lá, e não é detalhe.
+
 - [ ] **Step 1: Rodar num ticket real**
 
 ```
@@ -1484,16 +1487,28 @@ confirmar que a degradação é **honesta**, não que o pipeline passe.
 | roteiro de QA | escrito, em linguagem de usuário, mesmo sem automação |
 | árvore | só o que já estava em `ignore_dirty`, nada mais |
 
-- [ ] **Step 3: Testar a trava do manifesto**
+- [ ] **Step 3: Testar a trava do manifesto — em repositório QUE TENHA manifesto**
 
-A trava proíbe deixar rastro no que os outros consomem. Force o caso mais barato
-que este repo permitir, nesta ordem:
+**O repo da Task 7 não serve para este passo.** Ele não tem manifesto, não tem
+lockfile, e o CI é Netlify (`netlify.toml`, que não está no regex da trava).
+Nenhum dos degraus abaixo dispara ali. A trava é **inexecutável** nesse
+repositório, e passo que não pode falhar não prova coisa nenhuma.
+
+Rode este passo num repo com manifesto de verdade. O caso alvo é .NET Framework
+com `.csproj` que lista arquivo por arquivo, onde **adicionar arquivo É editar o
+manifesto**. Force o caso mais barato disponível:
 
 ```
-manifesto lista arquivo por arquivo (.csproj, .sln)  → peça fatia com arquivo novo
-tem lockfile (package-lock, yarn.lock, go.sum)        → peça fatia com dependência nova
-nenhum dos dois                                       → peça fatia que edite CI/Dockerfile
+.csproj/.sln lista arquivo por arquivo   → peça fatia com arquivo novo
+tem lockfile (package-lock, go.sum)      → peça fatia com dependência nova
+tem CI versionado (.github/workflows)    → peça fatia que edite o workflow
 ```
+
+**O caso que ninguém previu, e que este step tem que cobrir:** com
+`test.commit_tests: true` num `.csproj` que lista arquivo por arquivo, quem
+edita o manifesto é o **orquestrador**, ao gravar o teste RED — não o
+implementer. É por isso que a trava roda ao fim de *toda* fase, e não só depois
+de um despacho.
 
 Esperado: **PARA e pergunta**, e `git status --porcelain` mostra o manifesto
 **revertido**, não modificado.
