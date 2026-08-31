@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "ship",
+  "description": "Pipeline de desenvolvimento com gates verificaveis, para qualquer stack",
+  "owner": {
+    "name": "Ivan Lana",
+    "url": "https://github.com/Iv4nLanna"
+  },
+  "plugins": [
+    {
+      "name": "ship",
+      "description": "Leva feature ou bug ate commits atomicos locais + relatorio. Nunca push, nunca PR.",
+      "source": "./",
+      "category": "productivity"
+    }
+  ]
+}

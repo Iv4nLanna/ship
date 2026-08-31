@@ -1,0 +1,8 @@
+{
+  "name": "ship",
+  "version": "0.1.0",
+  "description": "Pipeline de desenvolvimento com gates verificaveis: leva feature ou ticket de bug ate commits atomicos locais + relatorio. Nunca faz push nem abre PR.",
+  "author": {
+    "name": "Ivan"
+  }
+}

@@ -1,0 +1,4 @@
+.ai/
+ship-log/
+*.jsonl
+.claude/settings.local.json
