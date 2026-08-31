@@ -224,6 +224,8 @@ golden:    { record: "...", replay: "...", compare: "...", mode: project }
 coverage:  { check: "...", threshold: 80, mode: project }
 e2e:       { check: "...", mode: ephemeral, when: "src/client/**" }
 security:  { check: "/security-review", when: "auth|login|token|senha|upload" }
+audit:     on_risk              # always | on_risk | never — fase 5 do /ship;
+                                # never exige motivo escrito, como qualquer null
 docs:      null   # motivo: <obrigatório quando null>
 
 conventions:

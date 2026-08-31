@@ -38,6 +38,23 @@ Atualize `state.md` a cada transição de fase. Se ele já existir ao começar,
 
 Modelo esquece instrução. Lista negada não.
 
+As travas **de estado** rodam por script — uma chamada, exit code binário, sem
+depender de memória:
+
+```bash
+powershell -NoProfile -ExecutionPolicy Bypass -File "<dir deste skill>/gate.ps1"
+```
+
+`0` = verde. `1` = a lista de violações impressa é a verdade; trate cada uma.
+`2` = erro de configuração (repo ausente, `pipeline.yml` faltando — rode
+`/ship-init`). O script cobre: branch protegida, arquivos protegidos, segredo
+no diff, tamanho do diff vs `slice_budget` e os hashes do teste. O texto abaixo
+continua sendo a **definição** do que cada trava significa.
+
+Proibições **de ação** (`git push`, `gh pr create`, `git add -A`) não são
+estado — não existe checagem depois do fato que desfaça um push. Elas ficam
+aqui, como texto, e valem sempre.
+
 ### Nunca publicar
 
 ```
@@ -52,19 +69,19 @@ Sempre caminho explícito. Um `git add -A` engole o trabalho não commitado dele
 
 ### O implementer não escreve teste
 
-**Antes** de despachar, guarde o hash do teste:
+**Antes** de despachar, trave o hash do teste pelo gate:
 
 ```bash
-sha256sum <caminho do teste da fatia> > <scratch>/teste.sha
+powershell -NoProfile -ExecutionPolicy Bypass -File "<dir deste skill>/gate.ps1" -LockTests -TestPaths "<caminho do teste da fatia>"
 ```
 
 Depois que ele voltar:
 
 ```bash
-sha256sum -c <scratch>/teste.sha
+powershell -NoProfile -ExecutionPolicy Bypass -File "<dir deste skill>/gate.ps1" -CheckTests
 ```
 
-Não bateu → **rejeite o despacho**. Não conta como verde. Este é o alvo mais
+Exit ≠ 0 → **rejeite o despacho**. Não conta como verde. Este é o alvo mais
 óbvio de reward hacking do pipeline inteiro.
 
 `git diff --name-only` **não serve para isso** e é uma trava de mentira: com
@@ -376,10 +393,24 @@ Nada de `POST /api/customers` — ele não vai chamar endpoint, vai clicar.
 Esse teste morre com o run: conta como **EVIDÊNCIA**, nunca como cobertura de
 regressão.
 
-## Fase 5 — Auditor (consultivo)
+## Fase 5 — Auditor (consultivo, condicional por risco)
 
-Despache com evidência apenas: contrato, `git diff`, testes, resultados.
-**Nunca** o raciocínio do implementer.
+Rode o auditor apenas quando **qualquer uma** destas vale:
+
+```
+pipeline.yml declara audit: always
+audit: on_risk (default) E o diff toca eixo de alto risco
+golden.compare acusou diferença não explicada
+diff acima de slice_budget.soft
+```
+
+No resto, **pule a fase** e registre no relatório: `auditor: não rodou (via
+rápida — prova mecânica completa, risco baixo)`. Pular não muda o teto do
+veredito: via rápida com tudo verde vale o mesmo `PODE ABRIR O PR` que via
+completa — o que muda é o custo em token, não a exigência de evidência.
+
+Quando rodar, despache com evidência apenas: contrato, `git diff`, testes,
+resultados. **Nunca** o raciocínio do implementer.
 
 ```
 achado COM Repro executável → rode. Falhou? → ciclo de reparo (máx 2)
@@ -414,7 +445,7 @@ Golden master: diferenças e explicação
 Testes existentes
 Gate estático
 Evidência de QA + roteiro
-Auditor: achados com repro · achados sem repro
+Auditor: achados com repro · achados sem repro · não rodou (via rápida)
 Flaky detectado
 Passivo pré-existente não tratado
 Passos pulados por `mode: null`, com o motivo do pipeline.yml
@@ -470,7 +501,7 @@ pode não sobreviver entre comandos:
 ```bash
 mkdir -p ~/.claude/ship-log
 cat >> ~/.claude/ship-log/events.jsonl <<'JSON'
-{"ts":"<ISO 8601>","run_id":"<8 chars>","repo":"<nome do diretório, nunca o caminho>","ticket_type":"bug|feature","profile":{"regressao":"N","estatico":"N","comportamento":"N"},"gate_red_passed":true,"tokens":{"investigator":null,"planner":null,"implementer":null,"auditor":null,"orchestrator":null},"auditor_findings":{"com_repro":0,"sem_repro":0},"flaky":0,"veredito":"PODE ABRIR O PR|PODE ABRIR, COM RESSALVA|NÃO ABRA AINDA"}
+{"ts":"<ISO 8601>","run_id":"<8 chars>","repo":"<nome do diretório, nunca o caminho>","ticket_type":"bug|feature","via":"rapida|completa","profile":{"regressao":"N","estatico":"N","comportamento":"N"},"gate_red_passed":true,"tokens":{"investigator":null,"planner":null,"implementer":null,"auditor":null,"orchestrator":null},"auditor_findings":{"com_repro":0,"sem_repro":0},"flaky":0,"veredito":"PODE ABRIR O PR|PODE ABRIR, COM RESSALVA|NÃO ABRA AINDA"}
 JSON
 ```
 
